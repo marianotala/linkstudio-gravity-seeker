@@ -1,83 +1,99 @@
 "use client";
 
-// GOOGLE MAPS JS API — loader único para todas las vistas de mapa.
-// El mapa principal de Seeker es Google Maps con estilo claro (brand
-// V2); si el script no carga (sin key, bloqueado, timeout), cada vista
-// cae automáticamente al mapa Leaflet/OSM claro de respaldo.
+// GOOGLE MAPS JS API — loader único para todas las vistas de mapa
+// (@googlemaps/js-api-loader). El mapa de Seeker es Google Maps con
+// MAP ID (estilo en la nube: crema/gris claro, POIs de Google
+// ocultos); las capas pesadas se pintan con deck.gl y los puntos con
+// AdvancedMarkerElement. Si el script no carga (sin key, bloqueado,
+// timeout), cada vista cae al mapa Leaflet/OSM claro de respaldo.
 //
-// KEY: NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY — una key DE NAVEGADOR
-// restringida por referer HTTP y limitada al SKU Maps JavaScript (capa
-// gratuita mensual amplia). NO es la key de servidor GOOGLE_MAPS_KEY:
-// esa vive SOLO en el servidor y sigue sin llegar al cliente (regla
-// innegociable del proyecto — aplica a Places/Geocoding, no al mapa).
+// KEY: NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY — key DE NAVEGADOR del
+// mismo proyecto de Google Cloud, restringida por dominio (referer
+// HTTP) y limitada a Maps JavaScript API. NO es GOOGLE_MAPS_KEY: esa
+// vive SOLO en el servidor (Places, Geocoding y Static Maps) y nunca
+// llega al cliente — una key restringida por dominio no sirve para
+// llamadas de servidor, por eso son dos keys del mismo proyecto.
+//
+// MAP ID: NEXT_PUBLIC_GOOGLE_MAP_ID — se crea en Google Cloud →
+// Map Management con el estilo de Seeker. Sin él se usa el Map ID de
+// demostración de Google (todo funciona, con el estilo estándar).
 
 import { useEffect, useState } from "react";
+import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import { createClient } from "@/lib/supabase/client";
 
 const KEY_NAVEGADOR = process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY;
-const TIMEOUT_MS = 8000;
+export const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAP_ID || "DEMO_MAP_ID";
+const TIMEOUT_MS = 10000;
 
 let promesaCarga: Promise<boolean> | null = null;
-let cargaRegistrada = false;
 
 declare global {
   interface Window {
     google?: typeof google;
-    __seekerGmapsListo?: () => void;
   }
 }
 
-/** Registra la carga del mapa en el panel de consumo como un método
- * más (costo 0: capa gratuita mensual de Maps JS). Una vez por sesión
- * de página; nunca bloquea ni truena el mapa. */
-function registrarCargaMapa() {
-  if (cargaRegistrada) return;
-  cargaRegistrada = true;
+export type MetodoMapa = "mapa_dinamico" | "street_view";
+
+/** Registra en el log de gasto de APIs una carga de mapa dinámico
+ * (Dynamic Maps: se factura por cada mapa instanciado) o un panorama
+ * de Street View. El costo lo calcula el servidor con las tarifas de
+ * /admin. Nunca bloquea ni truena el mapa. */
+export function registrarUsoMapa(metodo: MetodoMapa, contexto: string) {
   try {
     const supabase = createClient();
-    void supabase.rpc("registrar_consumo_api", {
-      p_metodo: "maps_js",
-      p_contexto: "carga del mapa (Google Maps JS API, estilo claro)",
-      p_consultas: 1,
-      p_de_cache: 0,
-      p_costo_mxn: 0,
-    });
+    void supabase
+      .rpc("registrar_uso_mapa", {
+        p_metodo: metodo,
+        p_contexto: contexto,
+        p_n: 1,
+      })
+      .then(
+        () => undefined,
+        () => undefined
+      );
   } catch {
     // el log de consumo jamás tira el mapa
   }
 }
 
-/** Carga el script de Google Maps una sola vez. Resuelve true cuando
- * window.google.maps está disponible; false si no hay key, el script
- * falla o pasa el timeout (→ la vista usa el Leaflet de respaldo). */
+/** Carga Google Maps una sola vez (maps + marker + streetView).
+ * Resuelve true cuando las librerías están listas; false si no hay
+ * key, la carga falla o pasa el timeout (→ respaldo Leaflet). */
 export function cargarGoogleMaps(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
-  if (window.google?.maps?.Map) return Promise.resolve(true);
   if (!KEY_NAVEGADOR) return Promise.resolve(false);
   if (promesaCarga) return promesaCarga;
 
   promesaCarga = new Promise<boolean>((resolve) => {
     const timeout = setTimeout(() => resolve(false), TIMEOUT_MS);
-    const listo = () => {
-      clearTimeout(timeout);
-      if (window.google?.maps?.Map) {
-        registrarCargaMapa();
-        resolve(true);
-      } else {
-        resolve(false);
-      }
-    };
-    window.__seekerGmapsListo = listo;
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
-      KEY_NAVEGADOR
-    )}&v=weekly&language=es-419&region=MX&callback=__seekerGmapsListo`;
-    script.async = true;
-    script.onerror = () => {
+    try {
+      setOptions({
+        key: KEY_NAVEGADOR,
+        v: "weekly",
+        language: "es-419",
+        region: "MX",
+        mapIds: [MAP_ID],
+      });
+      Promise.all([
+        importLibrary("maps"),
+        importLibrary("marker"),
+        importLibrary("streetView"),
+      ]).then(
+        () => {
+          clearTimeout(timeout);
+          resolve(Boolean(window.google?.maps?.Map));
+        },
+        () => {
+          clearTimeout(timeout);
+          resolve(false);
+        }
+      );
+    } catch {
       clearTimeout(timeout);
       resolve(false);
-    };
-    document.head.appendChild(script);
+    }
   });
   return promesaCarga;
 }
@@ -101,17 +117,6 @@ export function useGoogleMaps(): EstadoGmaps {
   return estado;
 }
 
-/** Estilo claro neutro: markers y polígonos de Seeker protagonizan.
- * Sin POIs de negocio ni transit; geometría ligeramente desaturada. */
-export const ESTILO_MAPA_CLARO: google.maps.MapTypeStyle[] = [
-  { featureType: "poi", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { featureType: "poi.business", stylers: [{ visibility: "off" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-  { featureType: "road", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { elementType: "geometry", stylers: [{ saturation: -30 }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ saturation: -20, lightness: 10 }] },
-];
-
 /** Escapa texto que va dentro del HTML de popups/labels del mapa. */
 export function escaparHtml(s: string): string {
   return s
@@ -119,4 +124,19 @@ export function escaparHtml(s: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+/** "#rrggbb" → [r, g, b, a] (0-255) para los colores de deck.gl. */
+export function rgba(hex: string, alfa = 1): [number, number, number, number] {
+  const h = hex.replace("#", "");
+  const n =
+    h.length === 3
+      ? h
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : h;
+  const v = parseInt(n, 16);
+  if (!Number.isFinite(v)) return [120, 120, 120, Math.round(alfa * 255)];
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255, Math.round(alfa * 255)];
 }

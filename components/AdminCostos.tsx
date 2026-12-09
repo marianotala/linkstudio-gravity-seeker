@@ -64,8 +64,15 @@ const ETIQUETA_METODO: Record<string, string> = {
   geocode: "Geocoding",
   autocomplete_sesion: "Autocomplete (sesiones)",
   cache: "Caché (gratis)",
-  maps_js: "Cargas de mapa (Maps JS, gratis)",
+  maps_js: "Cargas de mapa (registro anterior)",
+  mapa_dinamico: "Cargas de mapa (Dynamic Maps)",
+  mapa_estatico: "Mapas de PDF (Static Maps)",
+  street_view: "Street View (panoramas)",
 };
+
+/** Métodos de mapa: en el historial se muestran con su número de
+ * cargas además del costo. */
+const METODOS_MAPA = new Set(["maps_js", "mapa_dinamico", "mapa_estatico", "street_view"]);
 
 const CAMPOS_CONFIG: { clave: keyof ConfigCostos; etiqueta: string }[] = [
   { clave: "limite_global_mxn_dia", etiqueta: "Límite global MXN/día" },
@@ -76,6 +83,9 @@ const CAMPOS_CONFIG: { clave: keyof ConfigCostos; etiqueta: string }[] = [
   { clave: "usd_nearby_por_mil", etiqueta: "Nearby USD/1000" },
   { clave: "usd_geocode_por_mil", etiqueta: "Geocoding USD/1000" },
   { clave: "usd_sesion_autocomplete_por_mil", etiqueta: "Sesión autocomplete USD/1000" },
+  { clave: "usd_mapa_dinamico_por_mil", etiqueta: "Carga de mapa (Dynamic Maps) USD/1000" },
+  { clave: "usd_mapa_estatico_por_mil", etiqueta: "Mapa de PDF (Static Maps) USD/1000" },
+  { clave: "usd_street_view_por_mil", etiqueta: "Street View USD/1000" },
   { clave: "factor_paginacion", etiqueta: "Factor de paginación (estimador)" },
 ];
 
@@ -411,13 +421,19 @@ export default function AdminCostos() {
                           {ETIQUETA_METODO[m.metodo] ?? m.metodo}
                         </td>
                         <td className="py-1.5 pr-3 text-right text-cian">
-                          {m.metodo === "cache" ? `${fmt(m.hoy_consultas)} ·` : ""}{" "}
+                          {m.metodo === "cache"
+                            ? `${fmt(m.hoy_consultas)} ·`
+                            : METODOS_MAPA.has(m.metodo)
+                              ? `${fmt(m.hoy_consultas)} cargas ·`
+                              : ""}{" "}
                           {fmtMxn(m.hoy_mxn)}
                         </td>
                         <td className="py-1.5 text-right text-violeta">
                           {m.metodo === "cache"
                             ? `${fmt(m.mes_cache)} gratis`
-                            : fmtMxn(m.mes_mxn)}
+                            : METODOS_MAPA.has(m.metodo)
+                              ? `${fmt(m.mes_consultas)} cargas · ${fmtMxn(m.mes_mxn)}`
+                              : fmtMxn(m.mes_mxn)}
                         </td>
                       </tr>
                     ))}

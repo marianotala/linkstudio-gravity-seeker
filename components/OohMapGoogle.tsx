@@ -8,6 +8,7 @@
 import { useMemo } from "react";
 import MapaGoogleEscena, { type EscenaGoogle } from "./MapaGoogleEscena";
 import { escaparHtml } from "@/lib/gmaps";
+import { nubeDePantallas } from "@/lib/capas-mapa";
 import { etiquetaOrigen } from "@/lib/geo";
 import { colorTipoPantalla, etiquetaTipoPantalla } from "@/lib/ooh";
 import type { OohMapProps } from "./OohMapLeaflet";
@@ -41,8 +42,18 @@ export default function OohMapGoogle({
   verLineas,
   verRadios,
   foco,
+  inventario,
 }: OohMapProps) {
-  const escena = useMemo<EscenaGoogle>(() => {
+  // inventario OOH completo/filtrado como nube en GPU (deck.gl)
+  const nubes = useMemo(
+    () =>
+      inventario && inventario.length > 0
+        ? [nubeDePantallas("inventario-ooh", inventario)]
+        : [],
+    [inventario]
+  );
+
+  const base = useMemo(() => {
     const e: Required<Pick<EscenaGoogle, "markers" | "lineas" | "circulos">> &
       EscenaGoogle = {
       markers: [],
@@ -118,7 +129,14 @@ export default function OohMapGoogle({
         fill: "#ffffff",
         fillOpacity: 1,
         radioPx: 5.5,
-        popupHtml: `<div style="font-family:var(--font-sans),sans-serif;font-size:12px"><strong>${escaparHtml(etiquetaOrigen(o, i))}</strong>${o.direccion ? `<div>${escaparHtml(o.direccion)}</div>` : ""}${sinCobertura ? `<div style="color:${MAGENTA}">SIN cobertura: ninguna pantalla dentro del radio</div>` : ""}</div>`,
+        tarjeta: {
+          nombre: etiquetaOrigen(o, i),
+          direccion: o.direccion,
+          notas: sinCobertura
+            ? ["SIN cobertura: ninguna pantalla dentro del radio"]
+            : undefined,
+          color: sinCobertura ? MAGENTA : undefined,
+        },
         zIndex: 200,
       });
     });
@@ -129,9 +147,17 @@ export default function OohMapGoogle({
     );
     e.encuadre = encuadre;
     e.encuadreKey = `${pdvs.length}|${cruces?.length ?? "s"}`;
-    e.foco = foco ? { ...foco, zoom: foco.zoom ?? 14 } : null;
     return e;
-  }, [pdvs, cruces, cubiertos, verLineas, verRadios, foco]);
+  }, [pdvs, cruces, cubiertos, verLineas, verRadios]);
 
-  return <MapaGoogleEscena escena={escena} />;
+  const escena = useMemo<EscenaGoogle>(
+    () => ({
+      ...base,
+      nubes,
+      foco: foco ? { ...foco, zoom: foco.zoom ?? 14 } : null,
+    }),
+    [base, nubes, foco]
+  );
+
+  return <MapaGoogleEscena escena={escena} contexto="mapa OOH" />;
 }

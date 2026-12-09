@@ -41,6 +41,17 @@ export interface OohMapProps {
   verRadios: boolean;
   /** Punto al que volar (clic en la tabla). */
   foco: (LatLng & { zoom?: number }) | null;
+  /** Inventario OOH de fondo (toggle "Inventario"): nube en GPU con
+   * deck.gl — solo el mapa de Google lo pinta. */
+  inventario?: {
+    clave: string;
+    nombre: string | null;
+    tipo: string;
+    medio: string | null;
+    ciudad: string | null;
+    lat: number;
+    lng: number;
+  }[];
 }
 
 /** Encuadre: ajusta la vista a PDVs + pantallas, y vuela al foco. */

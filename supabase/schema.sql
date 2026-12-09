@@ -3756,3 +3756,121 @@ $$;
 
 create index if not exists survey_points_survey_estado_idx
   on public.survey_points (survey_id, estado);
+
+-- ==================================================================
+-- MAPA GOOGLE (Map ID + deck.gl) — capas pesadas y log de cargas.
+-- Aplicada en vivo como migración capas_mapa_google.
+-- Las capas de contexto del mapa (AGEBs por NSE, localidades rurales)
+-- se sirven POR ENTIDAD en arreglos compactos para pintarlas con
+-- deck.gl; registrar_uso_mapa lleva al log de gasto las cargas de
+-- mapa dinámico (Dynamic Maps), las imágenes de Static Maps de los
+-- PDFs y los panoramas de Street View, con el costo calculado en el
+-- servidor según las tarifas de app_config('costos')
+-- (usd_mapa_dinamico_por_mil 7, usd_mapa_estatico_por_mil 2,
+-- usd_street_view_por_mil 14 por default). No consumen la cuota
+-- diaria de consultas del usuario.
+-- ==================================================================
+
+-- (a) AGEBs de una entidad, listos para pintar (deck.gl): arreglo
+--     compacto [cvegeo, pobtot, p_18ymas, nse_proxy, geometría GeoJSON].
+create or replace function public.capa_agebs(p_entidad text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  select coalesce(jsonb_agg(jsonb_build_array(
+    cvegeo, pobtot, p_18ymas, nse_proxy, st_asgeojson(geom, 5)::jsonb
+  )), '[]'::jsonb)
+  from public.agebs
+  where entidad = p_entidad;
+$$;
+
+revoke execute on function public.capa_agebs(text) from public, anon;
+grant execute on function public.capa_agebs(text) to authenticated;
+
+-- (b) Localidades rurales de una entidad: [lng, lat, pobtot, nombre].
+create or replace function public.capa_localidades(p_entidad text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  select coalesce(jsonb_agg(jsonb_build_array(
+    round(st_x(st_centroid(geom))::numeric, 5),
+    round(st_y(st_centroid(geom))::numeric, 5),
+    pobtot, nom_loc
+  )), '[]'::jsonb)
+  from public.localidades_rurales
+  where entidad = p_entidad;
+$$;
+
+revoke execute on function public.capa_localidades(text) from public, anon;
+grant execute on function public.capa_localidades(text) to authenticated;
+
+-- (c) Entidades con AGEBs dentro de la vista del mapa (la capa se
+--     carga por estado conforme el usuario navega).
+create or replace function public.capa_entidades_en_bbox(
+  p_oeste double precision,
+  p_sur double precision,
+  p_este double precision,
+  p_norte double precision
+)
+returns text[]
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  select coalesce(array_agg(distinct entidad order by entidad), '{}')
+  from public.agebs
+  where geom && st_makeenvelope(p_oeste, p_sur, p_este, p_norte, 4326);
+$$;
+
+revoke execute on function public.capa_entidades_en_bbox(double precision, double precision, double precision, double precision) from public, anon;
+grant execute on function public.capa_entidades_en_bbox(double precision, double precision, double precision, double precision) to authenticated;
+
+-- (d) registrar_uso_mapa: cargas de mapa dinámico (Dynamic Maps),
+--     imágenes de Static Maps y panoramas de Street View al log de
+--     gasto. El costo lo calcula el SERVIDOR con las tarifas de
+--     app_config('costos'); no consume la cuota diaria de consultas.
+create or replace function public.registrar_uso_mapa(
+  p_metodo text,
+  p_contexto text,
+  p_n int default 1
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_cfg jsonb := coalesce((select valor from public.app_config where clave = 'costos'), '{}'::jsonb);
+  v_n int := least(greatest(coalesce(p_n, 1), 1), 200);
+  v_usd numeric;
+begin
+  if v_uid is null then
+    return;
+  end if;
+  if p_metodo = 'mapa_dinamico' then
+    v_usd := coalesce((v_cfg ->> 'usd_mapa_dinamico_por_mil')::numeric, 7);
+  elsif p_metodo = 'mapa_estatico' then
+    v_usd := coalesce((v_cfg ->> 'usd_mapa_estatico_por_mil')::numeric, 2);
+  elsif p_metodo = 'street_view' then
+    v_usd := coalesce((v_cfg ->> 'usd_street_view_por_mil')::numeric, 14);
+  else
+    return;
+  end if;
+  insert into public.api_usage_log (user_id, metodo, contexto, consultas, de_cache, costo_mxn)
+  values (
+    v_uid, p_metodo, left(p_contexto, 160), v_n, 0,
+    round(v_n * v_usd / 1000 * coalesce((v_cfg ->> 'tipo_cambio_mxn')::numeric, 18.5), 4)
+  );
+end;
+$$;
+
+revoke execute on function public.registrar_uso_mapa(text, text, int) from public, anon;
+grant execute on function public.registrar_uso_mapa(text, text, int) to authenticated;

@@ -3,11 +3,15 @@
 // Mapa del BUSCADOR sobre Google Maps (estilo claro, brand V2): misma
 // simbología y comportamiento que el MapViewLeaflet de respaldo —
 // orígenes en azul con radio, zonas en morado, POIs magenta/naranja
-// por fuente, celdas de censo, polígonos de CP interactivos, AGEBs y
-// clustering reactivo al zoom. SOLO se importa con dynamic ssr:false.
+// por fuente, celdas de censo, polígonos de CP interactivos, AGEBs
+// (deck.gl) y clustering de markers. SOLO se importa con dynamic ssr:false.
 
-import { useMemo, useState } from "react";
-import MapaGoogleEscena, { type EscenaGoogle } from "./MapaGoogleEscena";
+import { useMemo } from "react";
+import MapaGoogleEscena, {
+  type EscenaGoogle,
+  type FilaAgeb,
+  type TarjetaPunto,
+} from "./MapaGoogleEscena";
 import { escaparHtml } from "@/lib/gmaps";
 import { etiquetaOrigen } from "@/lib/geo";
 import type { MapViewProps } from "./MapViewLeaflet";
@@ -19,7 +23,6 @@ const VIOLETA = "#9966f2";
 const NARANJA = "#e2711d"; // POIs de DENUE (INEGI)
 
 const UMBRAL_CLUSTER = 300;
-const UMBRAL_CLUSTER_POIS = 800;
 
 function colorPoi(fuente: string): { color: string; fillColor: string } {
   if (fuente === "denue") return { color: NARANJA, fillColor: NARANJA };
@@ -27,41 +30,23 @@ function colorPoi(fuente: string): { color: string; fillColor: string } {
   return { color: MAGENTA, fillColor: MAGENTA };
 }
 
-/** Clustering por retícula (misma fórmula del mapa Leaflet). */
-function agrupar<T extends { lat: number; lng: number }>(
-  puntos: T[],
-  zoom: number
-): { lat: number; lng: number; n: number; uno: T; idx: number }[] {
-  const celda = 360 / (Math.pow(2, zoom) * 2.85);
-  const bins = new Map<
-    string,
-    { sumLat: number; sumLng: number; n: number; uno: T; idx: number }
-  >();
-  puntos.forEach((p, idx) => {
-    const llave = `${Math.floor(p.lat / celda)}:${Math.floor(p.lng / celda)}`;
-    const b = bins.get(llave);
-    if (b) {
-      b.sumLat += p.lat;
-      b.sumLng += p.lng;
-      b.n++;
-    } else {
-      bins.set(llave, { sumLat: p.lat, sumLng: p.lng, n: 1, uno: p, idx });
-    }
-  });
-  return Array.from(bins.values()).map((b) => ({
-    lat: b.sumLat / b.n,
-    lng: b.sumLng / b.n,
-    n: b.n,
-    uno: b.uno,
-    idx: b.idx,
-  }));
-}
+const tarjetaOrigen = (o: Origin, i: number): TarjetaPunto => ({
+  nombre: etiquetaOrigen(o, i),
+  direccion: o.direccion,
+  notas: [`${o.lat.toFixed(6)}, ${o.lng.toFixed(6)}`],
+});
 
-const htmlOrigen = (o: Origin, i: number) =>
-  `<div style="font-family:var(--font-sans),sans-serif;font-size:12px"><strong>${escaparHtml(etiquetaOrigen(o, i))}</strong>${o.direccion ? `<div>${escaparHtml(o.direccion)}</div>` : ""}<div>${o.lat.toFixed(6)}, ${o.lng.toFixed(6)}</div></div>`;
-
-const htmlPoi = (p: Poi) =>
-  `<div style="font-family:var(--font-sans),sans-serif;font-size:12px;max-width:220px"><strong>${escaparHtml(p.nombre)}</strong><div>${escaparHtml(p.direccion)}</div><div>${p.lat.toFixed(6)}, ${p.lng.toFixed(6)} · ${p.distancia} m</div><div>fuente: ${escaparHtml(p.fuente.toUpperCase())}${p.estrato ? ` · ${escaparHtml(p.estrato)}` : ""}</div>${p.capa ? `<div>capa: ${escaparHtml(p.capa)}</div>` : ""}${p.actividad ? `<div>${escaparHtml(p.actividad)}</div>` : ""}</div>`;
+const tarjetaPoi = (p: Poi): TarjetaPunto => ({
+  nombre: p.nombre,
+  direccion: p.direccion,
+  placeId: p.fuente === "denue" ? null : p.placeId,
+  notas: [
+    `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)} · ${p.distancia} m`,
+    `fuente: ${p.fuente.toUpperCase()}${p.estrato ? ` · ${p.estrato}` : ""}`,
+    ...(p.capa ? [`capa: ${p.capa}`] : []),
+    ...(p.actividad ? [p.actividad] : []),
+  ],
+});
 
 /** Popup del polígono de CP (mismo contenido que el Leaflet). */
 function popupCp(c: CpPoligono, poblacion?: number): string {
@@ -108,30 +93,45 @@ export default function MapViewGoogle(props: MapViewProps) {
     poblacionCp,
     colorPorCapa,
   } = props;
-  const [zoom, setZoom] = useState(11);
+  // AGEBs con identidad estable: deck.gl no re-tesela entre renders
+  const capaAgebs = useMemo<NonNullable<EscenaGoogle["agebs"]>>(
+    () =>
+      agebs && agebs.length > 0
+        ? [
+            {
+              id: "busqueda",
+              filas: agebs.map(
+                (a): FilaAgeb => [a.cvegeo, a.pobtot, null, a.nse_proxy, a.geometria]
+              ),
+            },
+          ]
+        : [],
+    [agebs]
+  );
 
-  const escena = useMemo<EscenaGoogle>(() => {
+  const base = useMemo(() => {
     const e: Required<
       Pick<
         EscenaGoogle,
-        "circulos" | "rects" | "markers" | "clusters" | "poligonos" | "lineas"
+        "circulos" | "rects" | "markers" | "poligonos" | "lineas"
       >
     > &
       EscenaGoogle = {
       circulos: [],
       rects: [],
       markers: [],
-      clusters: [],
       poligonos: [],
       lineas: [],
       encuadre: [],
       encuadreKey: "",
     };
 
-    // ---- orígenes (con clustering sobre el umbral)
+    // ---- orígenes (los radios solo bajo el umbral: con miles no se
+    //      leen; los markers se agrupan solos al alejar el zoom)
     if (mode === "origins") {
-      if (origenes.length <= UMBRAL_CLUSTER) {
-        origenes.forEach((o, i) => {
+      const pocos = origenes.length <= UMBRAL_CLUSTER;
+      origenes.forEach((o, i) => {
+        if (pocos) {
           e.circulos.push({
             id: `or-${i}`,
             lat: o.lat,
@@ -142,60 +142,21 @@ export default function MapViewGoogle(props: MapViewProps) {
             weight: 1,
             fillOpacity: 0.06,
           });
-          e.markers.push({
-            id: `o-${i}`,
-            lat: o.lat,
-            lng: o.lng,
-            stroke: CIAN,
-            strokeWeight: 2,
-            fill: "#ffffff",
-            fillOpacity: 1,
-            radioPx: 6,
-            popupHtml: htmlOrigen(o, i),
-          });
-        });
-      } else {
-        for (const c of agrupar(origenes, zoom)) {
-          if (c.n === 1) {
-            e.markers.push({
-              id: `o-${c.idx}`,
-              lat: c.lat,
-              lng: c.lng,
-              stroke: CIAN,
-              strokeWeight: 2,
-              fill: "#ffffff",
-              fillOpacity: 1,
-              radioPx: 5,
-              popupHtml: htmlOrigen(c.uno, c.idx),
-            });
-          } else {
-            e.clusters.push({
-              id: `oc-${c.lat}-${c.lng}`,
-              lat: c.lat,
-              lng: c.lng,
-              n: c.n,
-              tipo: "origenes",
-            });
-          }
         }
-      }
-    }
-
-    // ---- capa demográfica: choropleth morado por AGEB
-    (agebs ?? []).forEach((a) => {
-      e.poligonos.push({
-        id: `ageb-${a.cvegeo}`,
-        geojson: a.geometria,
-        estilo: {
-          stroke: VIOLETA,
-          strokeOpacity: 0.5,
-          weight: 0.7,
-          fill: VIOLETA,
-          fillOpacity: 0.08 + 0.45 * ((a.nse_proxy ?? 30) / 100),
-        },
-        tooltipHtml: `<div style="font-family:var(--font-sans),sans-serif;font-size:11px">AGEB ${escaparHtml(a.cvegeo)}<br/>población: ${a.pobtot?.toLocaleString("es-MX") ?? "—"}<br/>NSE proxy: ${a.nse_proxy ?? "—"}</div>`,
+        e.markers.push({
+          id: `o-${i}`,
+          lat: o.lat,
+          lng: o.lng,
+          stroke: CIAN,
+          strokeWeight: 2,
+          fill: "#ffffff",
+          fillOpacity: 1,
+          radioPx: pocos ? 6 : 5,
+          tarjeta: tarjetaOrigen(o, i),
+          zIndex: 10,
+        });
       });
-    });
+    }
 
     // ---- modo CP: polígonos interactivos con selección y hover
     if (mode === "cp") {
@@ -313,8 +274,8 @@ export default function MapViewGoogle(props: MapViewProps) {
       });
     }
 
-    // ---- POIs (clustering sobre el umbral)
-    const marcarPoi = (p: Poi) => {
+    // ---- POIs (con tarjeta y Street View)
+    pois.forEach((p) => {
       const colorCapa = p.capa ? colorPorCapa?.[p.capa] : undefined;
       const c = colorCapa
         ? { color: colorCapa, fillColor: colorCapa }
@@ -328,25 +289,9 @@ export default function MapViewGoogle(props: MapViewProps) {
         fill: c.fillColor,
         fillOpacity: 0.75,
         radioPx: 5,
-        popupHtml: htmlPoi(p),
+        tarjeta: tarjetaPoi(p),
       });
-    };
-    if (pois.length <= UMBRAL_CLUSTER_POIS) {
-      pois.forEach(marcarPoi);
-    } else {
-      for (const c of agrupar(pois, zoom)) {
-        if (c.n === 1) marcarPoi(c.uno);
-        else {
-          e.clusters.push({
-            id: `pc-${c.lat}-${c.lng}`,
-            lat: c.lat,
-            lng: c.lng,
-            n: c.n,
-            tipo: "pois",
-          });
-        }
-      }
-    }
+    });
 
     // ---- encuadre (misma lógica que el Leaflet)
     const puntos: { lat: number; lng: number }[] = [];
@@ -385,10 +330,9 @@ export default function MapViewGoogle(props: MapViewProps) {
       puntos[0] ? `${puntos[0].lat},${puntos[0].lng}` : "",
     ].join("|");
     e.zoomPuntoUnico = radio >= 5000 ? 12 : radio >= 2000 ? 13 : 14;
-    e.foco = foco ? { ...foco, zoom: 17 } : null;
-    e.onZoom = setZoom; // setState es estable: no rompe el memo
+    e.agrupar = true;
+    e.colorCluster = mode === "origins" && pois.length === 0 ? CIAN : MAGENTA;
     return e;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     mode,
     origenes,
@@ -396,16 +340,22 @@ export default function MapViewGoogle(props: MapViewProps) {
     zonas,
     radio,
     pois,
-    foco,
     celdas,
     radioCelda,
-    agebs,
     cps,
     etiquetasCp,
     poblacionCp,
     colorPorCapa,
-    zoom,
   ]);
 
-  return <MapaGoogleEscena escena={escena} />;
+  const escena = useMemo<EscenaGoogle>(
+    () => ({
+      ...base,
+      agebs: capaAgebs,
+      foco: foco ? { ...foco, zoom: 17 } : null,
+    }),
+    [base, capaAgebs, foco]
+  );
+
+  return <MapaGoogleEscena escena={escena} contexto="mapa del buscador" />;
 }

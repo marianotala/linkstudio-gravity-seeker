@@ -265,6 +265,7 @@ export default function OohView({
   const [cruces, setCruces] = useState<CrucePantalla[] | null>(null);
   const [verLineas, setVerLineas] = useState(true);
   const [verRadios, setVerRadios] = useState(true);
+  const [verInventario, setVerInventario] = useState(false);
   const [vistaTabla, setVistaTabla] = useState<"pantallas" | "pdvs">("pantallas");
   const [tablaColapsada, setTablaColapsada] = useState(false);
   const [foco, setFoco] = useState<(LatLng & { zoom?: number }) | null>(null);
@@ -1239,7 +1240,22 @@ export default function OohView({
               verLineas={verLineas}
               verRadios={verRadios}
               foco={foco}
+              inventario={verInventario ? pantallasFiltradas : undefined}
             />
+            {pantallas.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setVerInventario((v) => !v)}
+                aria-pressed={verInventario}
+                className={`absolute bottom-3 left-3 z-[800] rounded-full border px-2.5 py-1 text-[10px] font-semibold shadow transition-colors ${
+                  verInventario
+                    ? "border-texto-primario bg-texto-primario text-white"
+                    : "border-linea bg-panel/95 text-texto-secundario hover:bg-superficie-hover"
+                }`}
+              >
+                Inventario OOH · {pantallasFiltradas.length.toLocaleString("es-MX")}
+              </button>
+            )}
             <OverlayProgreso proceso={proceso} />
 
             {/* leyenda por tipo */}

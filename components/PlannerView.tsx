@@ -334,6 +334,9 @@ export default function PlannerView({
   const [puntosCache, setPuntosCache] = useState<Record<string, Poi[]>>({});
   /** Crudos con metadata (cruces OOH: relaciones pantalla→PDV). */
   const [crudosCache, setCrudosCache] = useState<Record<string, PuntoSurvey[]>>({});
+  /** Puntos borrados en revisión por survey: el mapa los pinta en
+   * gris con tache (no cuentan para nada). */
+  const [borradosCache, setBorradosCache] = useState<Record<string, PuntoSurvey[]>>({});
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   /** Cobertura de CPs del Geo-Targeting (polígonos en el mapa). */
   const [coberturaGeo, setCoberturaGeo] = useState<CpCobertura[] | null>(null);
@@ -521,6 +524,9 @@ export default function PlannerView({
     const mapa = await cargarPuntosSurveys([surveyId]);
     if (turno !== secuenciaPuntos.current[surveyId]) return;
     setPuntosCache((prev) => ({ ...prev, [surveyId]: mapa.get(surveyId) ?? [] }));
+    const borrados = await cargarPuntosCrudosSurvey(surveyId, "excluido");
+    if (turno !== secuenciaPuntos.current[surveyId]) return;
+    setBorradosCache((prev) => ({ ...prev, [surveyId]: borrados }));
     await cargar();
   }
 
@@ -585,6 +591,21 @@ export default function PlannerView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surveys, visibles]);
 
+  // borrados en revisión de los surveys visibles (gris con tache)
+  useEffect(() => {
+    const faltan = surveys.filter(
+      (s) => esVisible(s.id) && (s.excluidos ?? 0) > 0 && !(s.id in borradosCache)
+    );
+    if (faltan.length === 0) return;
+    (async () => {
+      for (const s of faltan) {
+        const borrados = await cargarPuntosCrudosSurvey(s.id, "excluido");
+        setBorradosCache((prev) => (s.id in prev ? prev : { ...prev, [s.id]: borrados }));
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surveys, visibles]);
+
   // FUSIÓN: los levantamientos de exploración viven en Puntos de
   // interés (los existentes se migraron a 'poi_propio' en BD; este
   // fallback cubre cualquier rezagado sin perder nada)
@@ -601,6 +622,18 @@ export default function PlannerView({
   /** Color estable por capa: hash del NOMBRE sobre la paleta del rol —
    * la misma marca se pinta igual en todas las plazas y exports. */
   const colorDe = (s: SurveyFila) => colorCapaEstable(s.rol, nombreDe(s));
+
+  /** Radio (m) que se pinta alrededor de cada punto: solo cuando el
+   * territorio del levantamiento SON sus puntos con radio (no cuando
+   * lo definen orígenes de búsqueda, CPs o zonas). */
+  const radioDeCapa = (s: SurveyFila): number | undefined => {
+    const cfg = s.configuracion ?? {};
+    const r = Number(cfg.radius);
+    if (!Number.isFinite(r) || r <= 0) return undefined;
+    if (cfg.mode === "cp" || cfg.mode === "zone") return undefined;
+    if (Array.isArray(cfg.origenes) && cfg.origenes.length > 0) return undefined;
+    return r;
+  };
 
   // lo RECOLECTADO (sin calcular todavía) se pinta en vivo en el mapa
   const capasBorrador: CapaProyecto[] = SECCIONES.filter(
@@ -625,7 +658,8 @@ export default function PlannerView({
       (s) =>
         esVisible(s.id) &&
         ((puntosCache[s.id]?.length ?? 0) > 0 ||
-          (crudosCache[s.id]?.length ?? 0) > 0)
+          (crudosCache[s.id]?.length ?? 0) > 0 ||
+          (borradosCache[s.id]?.length ?? 0) > 0)
     )
     .map((s) => {
       if (s.rol === "ooh") {
@@ -657,11 +691,20 @@ export default function PlannerView({
         id: s.id,
         nombre: `${nombreDe(s)} · ${ETIQUETA_ROL[s.rol]}`,
         color: colorDe(s),
+        radioM: radioDeCapa(s),
         puntos: (puntosCache[s.id] ?? []).map((p) => ({
           lat: p.lat,
           lng: p.lng,
           nombre: p.nombre,
           direccion: p.direccion,
+          placeId: p.placeId,
+        })),
+        borrados: (borradosCache[s.id] ?? []).map((p) => ({
+          lat: p.lat,
+          lng: p.lng,
+          nombre: p.nombre,
+          direccion: p.direccion,
+          placeId: p.place_id,
         })),
       };
     });

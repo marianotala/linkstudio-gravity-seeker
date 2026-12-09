@@ -10,7 +10,7 @@ El archivo gravity-seeker.html en la raíz es la versión 1 funcionando. TODA su
 - Next.js 14 App Router + TypeScript + Tailwind.
 - La API key de Google vive SOLO en variables de entorno del servidor (GOOGLE_MAPS_KEY). Todas las llamadas a Google pasan por route handlers en /app/api/*. El cliente NUNCA recibe la key. Esto es innegociable.
 - Supabase para auth email+password y Postgres (fase 2).
-- Mapa con react-leaflet (import dinámico ssr:false), tiles CARTO dark_all.
+- Mapa: Google Maps JS con Map ID (lib/gmaps.ts, import dinámico ssr:false). Capas pesadas (AGEBs, geocercas, inventario OOH) con deck.gl (GoogleMapsOverlay), nunca el Data layer; puntos con AdvancedMarkerElement + markerclusterer. La key del mapa es una key de NAVEGADOR restringida por dominio (NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY) — la única excepción a la regla anterior. Leaflet/OSM queda solo como respaldo si Google no carga. Los mapas de los PDFs usan Static Maps vía /api/mapa-estatico (key de servidor).
 
 ## Identidad visual (Gravity)
 - Fondo #0a0a0c, paneles #101014 / #16161c, líneas #26262e.

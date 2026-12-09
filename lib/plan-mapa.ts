@@ -1,8 +1,12 @@
-// Captura estática del mapa para el Export plan, generada EN EL
-// NAVEGADOR sin tocar Leaflet: se calculan los tiles de OSM que cubren
-// el análisis, se dibujan en un canvas con el mismo filtro oscuro de
-// la app (.tiles-osm-oscuro) y encima van los overlays (polígonos de
-// CP, radios de origen, POIs). Sin APIs de mapas estáticos ni keys.
+// Captura estática del mapa para los PDFs. El MAPA BASE es Google
+// Maps Static API con el mismo estilo de la app (Map ID), pedido por
+// /api/mapa-estatico (la key vive en el servidor). Encima se dibujan
+// en un canvas los overlays con la simbología de Seeker (polígonos de
+// CP, radios, POIs, pantallas) — los mismos marcadores del mapa
+// dinámico, sin límite de URL porque la geometría nunca viaja a
+// Google. Si Static Maps no responde (API sin habilitar, sin key), el
+// respaldo son tiles de OpenStreetMap desaturados: el PDF nunca se
+// queda sin mapa.
 
 import type { CpPoligono, Origin, Poi } from "./types";
 
@@ -52,6 +56,42 @@ const latAY = (lat: number, z: number) => {
   const r = (lat * Math.PI) / 180;
   return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
 };
+
+/** Lado máximo (px lógicos) de una imagen de Static Maps; con scale=2
+ * llega a 1280 px reales. */
+const MAX_ESTATICO = 640;
+
+function cargarImagen(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/** Mapa base de Google (Static Maps) centrado en (lat,lng). null si
+ * el endpoint falla — el llamador cae a los tiles de OSM. */
+async function cargarBaseGoogle(
+  lat: number,
+  lng: number,
+  zoom: number,
+  w: number,
+  h: number
+): Promise<HTMLImageElement | null> {
+  try {
+    const r = await fetch(
+      `/api/mapa-estatico?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}&zoom=${zoom}&w=${w}&h=${h}`
+    );
+    if (!r.ok) return null;
+    const url = URL.createObjectURL(await r.blob());
+    const img = await cargarImagen(url);
+    URL.revokeObjectURL(url);
+    return img;
+  } catch {
+    return null;
+  }
+}
 
 function cargarTile(z: number, x: number, y: number): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -134,59 +174,79 @@ export async function capturarMapaPlan(o: OpcionesMapa): Promise<string | null> 
     const este = maxLng + dLng;
     const oeste = minLng - dLng;
 
-    // 2) zoom que ajusta los bounds al canvas (máx 16)
+    // 2) zoom ENTERO que ajusta los bounds a la imagen de Static Maps
+    //    (máx 640 px lógicos por lado; el canvas la escala ×k)
+    const k = Math.max(ANCHO, ALTO) / MAX_ESTATICO;
+    const W = Math.round(ANCHO / k);
+    const H = Math.round(ALTO / k);
     let z = 16;
     for (; z > 3; z--) {
       const w = (lngAX(este, z) - lngAX(oeste, z)) * TILE;
       const h = (latAY(sur, z) - latAY(norte, z)) * TILE;
-      if (w <= ANCHO && h <= ALTO) break;
+      if (w <= W && h <= H) break;
     }
     const cx = (lngAX(oeste, z) + lngAX(este, z)) / 2;
     const cy = (latAY(norte, z) + latAY(sur, z)) / 2;
-    const x0 = cx - ANCHO / 2 / TILE;
-    const y0 = cy - ALTO / 2 / TILE;
+    const x0 = cx - W / 2 / TILE;
+    const y0 = cy - H / 2 / TILE;
     const aPx = (lat: number, lng: number): [number, number] => [
-      (lngAX(lng, z) - x0) * TILE,
-      (latAY(lat, z) - y0) * TILE,
+      (lngAX(lng, z) - x0) * TILE * k,
+      (latAY(lat, z) - y0) * TILE * k,
     ];
 
-    // 3) tiles
+    // 3) mapa base
     const canvas = document.createElement("canvas");
     canvas.width = ANCHO;
     canvas.height = ALTO;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
-    // TEMA CLARO (brand V2): fondo blanco cálido y tiles apenas
-    // desaturados para que markers y polígonos protagonicen
     ctx.fillStyle = "#f7f5ef";
     ctx.fillRect(0, 0, ANCHO, ALTO);
 
-    const soportaFiltro = typeof ctx.filter === "string";
-    if (soportaFiltro) {
-      ctx.filter = "saturate(0.55) contrast(0.96)";
-    }
-    const maxTile = 2 ** z;
-    const tareas: Promise<void>[] = [];
-    const txMin = Math.floor(x0);
-    const txMax = Math.floor(x0 + ANCHO / TILE);
-    const tyMin = Math.max(0, Math.floor(y0));
-    const tyMax = Math.min(maxTile - 1, Math.floor(y0 + ALTO / TILE));
-    for (let tx = txMin; tx <= txMax; tx++) {
-      // la longitud envuelve el antimeridiano; la latitud no
-      const txReal = ((tx % maxTile) + maxTile) % maxTile;
-      for (let ty = tyMin; ty <= tyMax; ty++) {
-        tareas.push(
-          cargarTile(z, txReal, ty).then((img) => {
-            if (img) ctx.drawImage(img, (tx - x0) * TILE, (ty - y0) * TILE, TILE, TILE);
-          })
-        );
-      }
-    }
-    await Promise.all(tareas);
-    if (soportaFiltro) {
-      ctx.filter = "none";
+    const latCentro =
+      (Math.atan(Math.sinh(Math.PI * (1 - (2 * cy) / 2 ** z))) * 180) / Math.PI;
+    const lngCentro = (cx / 2 ** z) * 360 - 180;
+    const base = await cargarBaseGoogle(latCentro, lngCentro, z, W, H);
+    if (base) {
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(base, 0, 0, ANCHO, ALTO);
     } else {
-      oscurecerPixeles(ctx, ANCHO, ALTO);
+      // RESPALDO: tiles de OSM apenas desaturados
+      const soportaFiltro = typeof ctx.filter === "string";
+      if (soportaFiltro) {
+        ctx.filter = "saturate(0.55) contrast(0.96)";
+      }
+      const maxTile = 2 ** z;
+      const tareas: Promise<void>[] = [];
+      const txMin = Math.floor(x0);
+      const txMax = Math.floor(x0 + W / TILE);
+      const tyMin = Math.max(0, Math.floor(y0));
+      const tyMax = Math.min(maxTile - 1, Math.floor(y0 + H / TILE));
+      for (let tx = txMin; tx <= txMax; tx++) {
+        // la longitud envuelve el antimeridiano; la latitud no
+        const txReal = ((tx % maxTile) + maxTile) % maxTile;
+        for (let ty = tyMin; ty <= tyMax; ty++) {
+          tareas.push(
+            cargarTile(z, txReal, ty).then((img) => {
+              if (img) {
+                ctx.drawImage(
+                  img,
+                  (tx - x0) * TILE * k,
+                  (ty - y0) * TILE * k,
+                  TILE * k,
+                  TILE * k
+                );
+              }
+            })
+          );
+        }
+      }
+      await Promise.all(tareas);
+      if (soportaFiltro) {
+        ctx.filter = "none";
+      } else {
+        oscurecerPixeles(ctx, ANCHO, ALTO);
+      }
     }
 
     // 4) overlays con la simbología de la app
@@ -229,7 +289,7 @@ export async function capturarMapaPlan(o: OpcionesMapa): Promise<string | null> 
     // radios de origen
     if (o.origenes && o.radioM) {
       const mPorPx =
-        (156543.03392 * Math.cos((((norte + sur) / 2) * Math.PI) / 180)) / 2 ** z;
+        (156543.03392 * Math.cos((((norte + sur) / 2) * Math.PI) / 180)) / 2 ** z / k;
       for (const c of o.origenes) {
         const [px, py] = aPx(c.lat, c.lng);
         ctx.beginPath();
@@ -243,7 +303,7 @@ export async function capturarMapaPlan(o: OpcionesMapa): Promise<string | null> 
     }
     // ---- capa OOH (cruce pantallas × PDVs) ----
     const mPorPxOoh =
-      (156543.03392 * Math.cos((((norte + sur) / 2) * Math.PI) / 180)) / 2 ** z;
+      (156543.03392 * Math.cos((((norte + sur) / 2) * Math.PI) / 180)) / 2 ** z / k;
     // radios de cruce por pantalla (color del tipo, muy tenue)
     for (const p of o.pantallas ?? []) {
       const [px, py] = aPx(p.lat, p.lng);
@@ -314,12 +374,14 @@ export async function capturarMapaPlan(o: OpcionesMapa): Promise<string | null> 
       ctx.stroke();
     }
 
-    // 5) atribución
-    ctx.fillStyle = "rgba(255,255,255,0.8)";
-    ctx.fillRect(ANCHO - 170, ALTO - 22, 170, 22);
-    ctx.fillStyle = "#4a4a4a";
-    ctx.font = "11px Montserrat, sans-serif";
-    ctx.fillText("© OpenStreetMap", ANCHO - 158, ALTO - 7);
+    // 5) atribución (la imagen de Google ya trae su logo y créditos)
+    if (!base) {
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillRect(ANCHO - 170, ALTO - 22, 170, 22);
+      ctx.fillStyle = "#4a4a4a";
+      ctx.font = "11px Montserrat, sans-serif";
+      ctx.fillText("© OpenStreetMap", ANCHO - 158, ALTO - 7);
+    }
 
     return canvas.toDataURL("image/jpeg", 0.85);
   } catch (e) {

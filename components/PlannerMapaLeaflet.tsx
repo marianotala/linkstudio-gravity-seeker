@@ -25,11 +25,27 @@ const CENTRO_INICIAL: [number, number] = [19.4326, -99.1332];
 /** Tope de markers por capa (el detalle completo vive en los exports). */
 const MAX_PUNTOS_CAPA = 1500;
 
+export interface PuntoCapa {
+  lat: number;
+  lng: number;
+  nombre: string;
+  direccion?: string | null;
+  /** Para la tarjeta del punto (liga a Google Maps y rating). */
+  placeId?: string | null;
+  rating?: number | null;
+  resenas?: number | null;
+}
+
 export interface CapaProyecto {
   id: string;
   nombre: string;
   color: string;
-  puntos: { lat: number; lng: number; nombre: string; direccion?: string | null }[];
+  puntos: PuntoCapa[];
+  /** Radio del levantamiento en metros (se pinta alrededor de cada
+   * punto cuando el toggle "Radios" está encendido). */
+  radioM?: number;
+  /** Puntos borrados en revisión: gris con tache (solo Google Maps). */
+  borrados?: PuntoCapa[];
   /** Pantallas OOH: markers CUADRADOS (iconografía de pantallas). */
   cuadrados?: boolean;
   /** Líneas pantalla→PDV del cruce OOH (visibles con el survey). */

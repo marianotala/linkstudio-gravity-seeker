@@ -368,11 +368,130 @@ body {
   font-family: var(--font-sans), sans-serif;
   color: var(--texto-primario);
 }
-.gmap-cluster-label {
-  color: #111111 !important;
-  font-family: var(--font-sans), sans-serif !important;
-  font-size: 11px !important;
-  font-weight: 600 !important;
+/* Los AdvancedMarker anclan abajo-centro: los puntos de Seeker se
+   centran sobre su coordenada. */
+.gmap-punto,
+.gmap-cluster,
+.gmap-etiqueta-cp,
+.gmap-etiqueta-linea {
+  transform: translateY(50%);
+  box-sizing: border-box;
+}
+.gmap-punto {
+  cursor: pointer;
+}
+.gmap-punto-borrado {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e5e7eb;
+  border: 1px solid #9ca3af;
+  color: #6b7280;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.85;
+}
+.gmap-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #f52d87;
+  border-radius: 50%;
+  color: #111111;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gmap-tooltip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  max-width: 240px;
+  border: 1px solid var(--linea, #e5e5e5);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.96);
+  padding: 6px 8px;
+  color: var(--texto-primario);
+  font-family: var(--font-sans), sans-serif;
+  font-size: 11px;
+  line-height: 1.45;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.gmap-tarjeta {
+  min-width: 190px;
+  max-width: 250px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.gmap-tarjeta strong {
+  display: block;
+  font-size: 13px;
+}
+.gmap-tarjeta-nota {
+  color: var(--texto-secundario);
+}
+.gmap-tarjeta-rating {
+  color: #b45309;
+  font-weight: 600;
+}
+.gmap-tarjeta-borrado {
+  color: #6b7280;
+  font-weight: 600;
+}
+.gmap-tarjeta-acciones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.gmap-tarjeta-acciones a {
+  color: #1a73e8;
+  font-weight: 600;
+  text-decoration: none;
+}
+.gmap-tarjeta-acciones button {
+  border: 1px solid #111111;
+  border-radius: 999px;
+  background: #111111;
+  padding: 3px 10px;
+  color: #ffffff;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gmap-streetview {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  width: 46%;
+  min-width: 300px;
+  max-width: 100%;
+  flex-direction: column;
+  border-left: 1px solid var(--linea, #e5e5e5);
+  background: #ffffff;
+  box-shadow: -6px 0 18px rgba(0, 0, 0, 0.12);
+}
+.gmap-streetview-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--texto-primario);
+  font-family: var(--font-sans), sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+.gmap-streetview-barra button {
+  cursor: pointer;
+  font-size: 13px;
 }
 .gmap-etiqueta-cp {
   color: #6d3fc4 !important;
