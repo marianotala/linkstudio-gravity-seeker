@@ -39,6 +39,7 @@ import {
   esMismoEstablecimiento,
   etiquetaOrigen,
   esNombreBasura,
+  celdasParaViewport,
   generarCuadricula,
   haversine,
   normalizarComparable,
@@ -295,27 +296,6 @@ function denuePoiAPoi(d: DenuePoi, centro: LatLng): Poi {
   };
 }
 
-/** Celdas que cubren el viewport de una ciudad completa. */
-function celdasParaViewport(vp: Viewport, radioCeldaM: number): LatLng[] {
-  const centro = {
-    lat: (vp.north + vp.south) / 2,
-    lng: (vp.east + vp.west) / 2,
-  };
-  const alcance = Math.max(
-    haversine(centro, { lat: vp.north, lng: vp.east }),
-    haversine(centro, { lat: vp.south, lng: vp.west })
-  );
-  // margen en grados para no tirar celdas que tocan la orilla del rect
-  const mLat = radioCeldaM / 111320;
-  const mLng = radioCeldaM / (111320 * Math.cos((centro.lat * Math.PI) / 180));
-  return generarCuadricula(centro, alcance, radioCeldaM, "hex").filter(
-    (c) =>
-      c.lat <= vp.north + mLat &&
-      c.lat >= vp.south - mLat &&
-      c.lng <= vp.east + mLng &&
-      c.lng >= vp.west - mLng
-  );
-}
 
 /**
  * Mezcla Google + DENUE con la regla obligatoria de dedupe cruzado:

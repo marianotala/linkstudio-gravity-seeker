@@ -68,6 +68,10 @@ const ETIQUETA_METODO: Record<string, string> = {
   mapa_dinamico: "Cargas de mapa (Dynamic Maps)",
   mapa_estatico: "Mapas de PDF (Static Maps)",
   street_view: "Street View (panoramas)",
+  // proveedores del AGENTE IA (los Google del agente salen arriba con
+  // contexto "agente · herramienta")
+  agente_busqueda_web: "Agente IA · búsqueda web (Serper)",
+  agente_claude: "Agente IA · Claude (extracción)",
 };
 
 /** Métodos de mapa: en el historial se muestran con su número de
@@ -86,6 +90,7 @@ const CAMPOS_CONFIG: { clave: keyof ConfigCostos; etiqueta: string }[] = [
   { clave: "usd_mapa_dinamico_por_mil", etiqueta: "Carga de mapa (Dynamic Maps) USD/1000" },
   { clave: "usd_mapa_estatico_por_mil", etiqueta: "Mapa de PDF (Static Maps) USD/1000" },
   { clave: "usd_street_view_por_mil", etiqueta: "Street View USD/1000" },
+  { clave: "usd_busqueda_web_por_mil", etiqueta: "Agente: búsqueda web USD/1000" },
   { clave: "factor_paginacion", etiqueta: "Factor de paginación (estimador)" },
 ];
 

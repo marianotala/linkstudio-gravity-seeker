@@ -208,8 +208,10 @@ function anchosDeColumnas(filas: Record<string, unknown>[]): { wch: number }[] {
  * encabezados propios, columnas auto-anchas, una hoja POR CAPA en
  * exports multi-capa y hoja de universos. El CSV con BOM queda como
  * alternativa para sistemas que pidan texto plano.
+ * construirLibroXlsxData arma el libro (lo usan el navegador y el
+ * exportador de servidor del agente); exportarXlsxData lo descarga.
  */
-export async function exportarXlsxData(
+export async function construirLibroXlsxData(
   pois: Poi[],
   origenes: Origin[] = [],
   universos?: Universos | null,
@@ -262,6 +264,26 @@ export async function exportarXlsxData(
     hoja["!cols"] = [{ wch: 44 }, { wch: 20 }];
     XLSX.utils.book_append_sheet(wb, hoja, nombreHoja("Universos"));
   }
+  return { XLSX, wb };
+}
+
+/** Variante de NAVEGADOR: descarga el libro como seeker_pois.xlsx. */
+export async function exportarXlsxData(
+  pois: Poi[],
+  origenes: Origin[] = [],
+  universos?: Universos | null,
+  capas?: { nombre: string; pois: Poi[] }[] | null,
+  radioM?: number,
+  municipioPorCp?: Map<string, string>
+) {
+  const { XLSX, wb } = await construirLibroXlsxData(
+    pois,
+    origenes,
+    universos,
+    capas,
+    radioM,
+    municipioPorCp
+  );
   XLSX.writeFile(wb, "seeker_pois.xlsx");
 }
 

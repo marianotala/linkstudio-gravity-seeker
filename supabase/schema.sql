@@ -3874,3 +3874,152 @@ $$;
 
 revoke execute on function public.registrar_uso_mapa(text, text, int) from public, anon;
 grant execute on function public.registrar_uso_mapa(text, text, int) to authenticated;
+
+-- ==================================================================
+-- SEEKER IA — FASE A, BLOQUE 1: CAPA DE HERRAMIENTAS DEL AGENTE
+-- Aplicada en vivo como migración agente_herramientas.
+-- (a) agent_tool_calls: bitácora de TODA llamada a una herramienta.
+-- (b) registrar_llamada_agente: única vía de escritura; además manda
+--     al log de gasto (api_usage_log) los costos NO-Google del agente
+--     (búsqueda web, Claude) para que el Admin los vea como un
+--     proveedor más. Los costos de Google ya los registra el caché.
+-- (c) agent_mapas: mapas que el agente arma (render_mapa).
+-- (d) bucket privado agente-exports (exportar → url firmada).
+-- (e) universos sobre POLÍGONO libre: geocerca {"poligono": GeoJSON}.
+-- ==================================================================
+
+create table if not exists public.agent_tool_calls (
+  id bigint generated always as identity primary key,
+  user_id uuid references public.profiles (id) on delete set null,
+  conversacion text,                 -- id de conversación del agente
+  plan_id uuid references public.projects (id) on delete set null,
+  herramienta text not null,
+  input_resumen text,
+  creditos_estimados numeric(12,2) not null default 0,
+  costo_usd numeric(12,6) not null default 0,
+  costo_mxn numeric(12,4) not null default 0,
+  duracion_ms int not null default 0,
+  cache_hits int not null default 0,
+  cache_misses int not null default 0,
+  error text,
+  created_at timestamptz not null default now()
+);
+create index if not exists agent_tool_calls_fecha_idx
+  on public.agent_tool_calls (created_at);
+create index if not exists agent_tool_calls_conv_idx
+  on public.agent_tool_calls (conversacion, created_at);
+create index if not exists agent_tool_calls_user_idx
+  on public.agent_tool_calls (user_id, created_at);
+
+alter table public.agent_tool_calls enable row level security;
+drop policy if exists "agente llamadas: leer propio o admin" on public.agent_tool_calls;
+create policy "agente llamadas: leer propio o admin"
+  on public.agent_tool_calls for select
+  using (user_id = auth.uid() or public.es_admin());
+-- las escrituras pasan SOLO por la RPC registrar_llamada_agente
+
+create or replace function public.registrar_llamada_agente(p jsonb)
+returns bigint
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_id bigint;
+  v_herr text := left(coalesce(p ->> 'herramienta', 'desconocida'), 60);
+  e jsonb;
+begin
+  if v_uid is null then
+    return null;
+  end if;
+  insert into public.agent_tool_calls (
+    user_id, conversacion, plan_id, herramienta, input_resumen,
+    creditos_estimados, costo_usd, costo_mxn, duracion_ms,
+    cache_hits, cache_misses, error
+  ) values (
+    v_uid,
+    left(p ->> 'conversacion', 120),
+    (select id from public.projects where id::text = p ->> 'plan_id'),
+    v_herr,
+    left(p ->> 'input_resumen', 600),
+    greatest(coalesce((p ->> 'creditos_estimados')::numeric, 0), 0),
+    greatest(coalesce((p ->> 'costo_usd')::numeric, 0), 0),
+    greatest(coalesce((p ->> 'costo_mxn')::numeric, 0), 0),
+    greatest(coalesce((p ->> 'duracion_ms')::int, 0), 0),
+    greatest(coalesce((p ->> 'cache_hits')::int, 0), 0),
+    greatest(coalesce((p ->> 'cache_misses')::int, 0), 0),
+    left(p ->> 'error', 600)
+  )
+  returning id into v_id;
+  -- costos de proveedores NO-Google → historial de gasto del Admin
+  -- (NO consumen la cuota diaria de celdas del usuario)
+  for e in select * from jsonb_array_elements(coalesce(p -> 'externos', '[]'::jsonb))
+  loop
+    if e ->> 'metodo' in ('agente_busqueda_web', 'agente_claude') then
+      insert into public.api_usage_log (user_id, metodo, contexto, consultas, de_cache, costo_mxn)
+      values (
+        v_uid, e ->> 'metodo', left('agente · ' || v_herr, 160),
+        greatest(coalesce((e ->> 'consultas')::int, 0), 0), 0,
+        greatest(coalesce((e ->> 'costo_mxn')::numeric, 0), 0)
+      );
+    end if;
+  end loop;
+  return v_id;
+end;
+$$;
+revoke execute on function public.registrar_llamada_agente(jsonb) from public, anon;
+grant execute on function public.registrar_llamada_agente(jsonb) to authenticated;
+
+create table if not exists public.agent_mapas (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  conversacion text,
+  titulo text not null,
+  contenido jsonb not null,          -- {puntos, poligonos, radio_m}
+  created_at timestamptz not null default now()
+);
+create index if not exists agent_mapas_user_idx on public.agent_mapas (user_id, created_at desc);
+alter table public.agent_mapas enable row level security;
+drop policy if exists "agente mapas: equipo lee" on public.agent_mapas;
+create policy "agente mapas: equipo lee"
+  on public.agent_mapas for select to authenticated using (true);
+drop policy if exists "agente mapas: inserta propio" on public.agent_mapas;
+create policy "agente mapas: inserta propio"
+  on public.agent_mapas for insert to authenticated with check (user_id = auth.uid());
+
+insert into storage.buckets (id, name, public)
+values ('agente-exports', 'agente-exports', false)
+on conflict (id) do nothing;
+drop policy if exists "agente exports: sube a su carpeta" on storage.objects;
+create policy "agente exports: sube a su carpeta"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'agente-exports' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "agente exports: lee su carpeta" on storage.objects;
+create policy "agente exports: lee su carpeta"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'agente-exports' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- (e) Geocerca por POLÍGONO libre en calcular_universos y
+-- calcular_universos_crudo: rama ADITIVA antes de 'viewport' (las
+-- geocercas existentes no cambian). Parche idempotente sobre la
+-- definición vigente.
+do $$
+declare
+  f record;
+  v_def text;
+  v_viejo text := 'when g.value ? ''viewport'' then ST_MakeEnvelope(';
+  v_nuevo text := 'when g.value ? ''poligono'' then ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(g.value->>''poligono''), 4326))
+        when g.value ? ''viewport'' then ST_MakeEnvelope(';
+begin
+  for f in
+    select p.oid from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('calcular_universos', 'calcular_universos_crudo')
+  loop
+    v_def := pg_get_functiondef(f.oid);
+    if position('g.value ? ''poligono''' in v_def) = 0 then
+      execute replace(v_def, v_viejo, v_nuevo);
+    end if;
+  end loop;
+end $$;

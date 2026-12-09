@@ -332,9 +332,15 @@ export interface OpcionesUniversosCliente {
   onProgreso?: (lote: number, totalLotes: number) => void;
   /** true = abortar entre lotes (botón Detener). */
   cancelado?: () => boolean;
+  /** Transporte alterno al fetch a /api/universos: el SERVIDOR (las
+   * herramientas del agente) corre la misma orquestación por lotes
+   * llamando los RPC directo — mismo cuerpo, misma respuesta. */
+  post?: PostUniversos;
 }
 
-async function postUniversos<T>(body: unknown): Promise<T> {
+export type PostUniversos = <T>(body: unknown) => Promise<T>;
+
+async function postUniversosHttp<T>(body: unknown): Promise<T> {
   const res = await fetch("/api/universos", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -350,6 +356,7 @@ export async function calcularUniversosCliente(
   criterio: string,
   opciones: OpcionesUniversosCliente = {}
 ): Promise<Universos> {
+  const postUniversos = opciones.post ?? postUniversosHttp;
   if (geocercas.length === 0) {
     return { disponible: false, mensaje: "Sin geocercas para calcular" };
   }
@@ -374,7 +381,8 @@ export async function calcularUniversosCliente(
       });
       return await verificarTechoUniverso(
         geocercas,
-        universos?.disponible ? { ...universos, criterio } : universos
+        universos?.disponible ? { ...universos, criterio } : universos,
+        postUniversos
       );
     } catch (e) {
       return {
@@ -433,7 +441,8 @@ export async function calcularUniversosCliente(
       : "";
   return verificarTechoUniverso(
     geocercas,
-    agregarUniversosCrudos(crudos, `${criterio}${nota}`)
+    agregarUniversosCrudos(crudos, `${criterio}${nota}`),
+    postUniversos
   );
 }
 
@@ -483,7 +492,8 @@ export function bboxDeGeocercas(
 
 async function verificarTechoUniverso(
   geocercas: GeocercaUniverso[],
-  u: Universos
+  u: Universos,
+  postUniversos: PostUniversos = postUniversosHttp
 ): Promise<Universos> {
   if (!u.disponible || !u.residencial) return u;
   const bbox = bboxDeGeocercas(geocercas);
@@ -521,6 +531,7 @@ export async function calcularUniversosPorGeocerca(
   geocercas: GeocercaUniverso[],
   opciones: OpcionesUniversosCliente = {}
 ): Promise<Map<string, UniversoPorGeocerca>> {
+  const postUniversos = opciones.post ?? postUniversosHttp;
   const salida = new Map<string, UniversoPorGeocerca>();
   if (geocercas.length === 0) return salida;
   // el detalle exige el RPC completo (por_geocerca): lotes chicos por

@@ -23,3 +23,13 @@ El archivo gravity-seeker.html en la raíz es la versión 1 funcionando. TODA su
 - Componentes en /components, cliente de Google en /lib/google.ts, utilidades geo (haversine, circlePolygon, normalización sin acentos) en /lib/geo.ts, tipos compartidos en /lib/types.ts.
 - Commits pequeños y descriptivos en español al final de cada bloque de trabajo.
 - npm run build debe pasar limpio antes de cada commit.
+
+## Agente IA — capa de herramientas (Fase A, bloque 1)
+
+- Las herramientas del agente viven en `lib/agent/tools/` (un módulo por herramienta, contrato en `contrato.ts`). Toda ejecución pasa por `ejecutarHerramienta()` de `index.ts`: valida, estima, corre, registra en `agent_tool_calls` y envuelve en `<datos_externos>` lo que trae texto de terceros. No llames `run()` directo desde el agente.
+- Texto de la web o de Places = NO confiable: nunca lo concatenes a un prompt fuera de `envolverDatosExternos()`.
+- `extraer_ubicaciones` jamás produce coordenadas; las coordenadas solo salen de `geocodificar` (Google) o de Places.
+- En esta fase no hay herramientas de escritura sobre planes (`planner_leer` es solo lectura).
+- `buscar_places` reutiliza `lib/busqueda-servidor.ts` (el núcleo de `/api/search`): cualquier cambio al censo se hace ahí y aplica a la app y al agente.
+- Llaves: `ANTHROPIC_API_KEY`, `SERPER_API_KEY` (respaldo `BRAVE_API_KEY`) — solo servidor.
+- Prueba: `npm run agent:smoke` (necesita `.env.local` con las llaves y `SMOKE_EMAIL`/`SMOKE_PASSWORD`).

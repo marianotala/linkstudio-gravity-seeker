@@ -20,6 +20,8 @@ export interface ConfigCostos {
   usd_mapa_estatico_por_mil: number;
   /** Panorama de Street View dinámico. */
   usd_street_view_por_mil: number;
+  /** Agente IA: búsqueda web (Serper/Brave), USD por mil consultas. */
+  usd_busqueda_web_por_mil: number;
   /** USD → MXN para reportar todo en pesos. */
   tipo_cambio_mxn: number;
   /** searchText pagina hasta 3 páginas: promedio de llamadas reales
@@ -40,6 +42,7 @@ export const COSTOS_DEFAULT: ConfigCostos = {
   usd_mapa_dinamico_por_mil: 7,
   usd_mapa_estatico_por_mil: 2,
   usd_street_view_por_mil: 14,
+  usd_busqueda_web_por_mil: 1,
   tipo_cambio_mxn: 18.5,
   factor_paginacion: 1.5,
   limite_global_mxn_dia: 500,
@@ -73,6 +76,10 @@ export function configCostosDe(valor: unknown): ConfigCostos {
     usd_street_view_por_mil: num(
       v.usd_street_view_por_mil,
       COSTOS_DEFAULT.usd_street_view_por_mil
+    ),
+    usd_busqueda_web_por_mil: num(
+      v.usd_busqueda_web_por_mil,
+      COSTOS_DEFAULT.usd_busqueda_web_por_mil
     ),
     tipo_cambio_mxn: num(v.tipo_cambio_mxn, COSTOS_DEFAULT.tipo_cambio_mxn),
     factor_paginacion: num(v.factor_paginacion, COSTOS_DEFAULT.factor_paginacion),

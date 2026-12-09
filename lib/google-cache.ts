@@ -55,6 +55,22 @@ export function claveTextoCircular(
   return hash(consulta);
 }
 
+/** Llave de una consulta searchNearby (misma construcción del caché). */
+export function claveNearbyCircular(
+  tipos: string[],
+  centro: LatLng,
+  radioM: number
+): string {
+  return hash(
+    `nearby|${[...tipos].sort().join(",")}|c:${centro.lat.toFixed(5)},${centro.lng.toFixed(5)},${Math.round(radioM)}`
+  );
+}
+
+/** Llave del caché de Geocoding para una dirección. */
+export function claveGeocode(direccion: string): string {
+  return hash(`geo|${normalizarClaveTexto(direccion)}`);
+}
+
 export interface ConsumoGoogle {
   /** Llamadas facturables ejecutadas, por método. */
   pagadas: Partial<Record<MetodoGoogle, number>>;
