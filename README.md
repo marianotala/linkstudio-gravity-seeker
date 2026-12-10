@@ -47,7 +47,8 @@ y Places API (New), solo del lado servidor.
 | `NEXT_PUBLIC_SUPABASE_URL` | Cliente + servidor | URL del proyecto de Supabase. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Cliente + servidor | Anon key pública; el acceso a datos lo controla RLS. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Solo servidor (opcional) | No la usa la app. Resérvala para scripts de administración. Nunca al cliente. |
-| `ANTHROPIC_API_KEY` | Solo servidor | Claude: keywords y `extraer_ubicaciones` del agente. |
+| `ANTHROPIC_API_KEY` | Solo servidor | Claude: keywords, `extraer_ubicaciones` y el agente de Consulta (`/api/agente`). |
+| `AGENT_UMBRAL_CONFIRMACION` | Solo servidor | Opcional. Créditos (MXN) sobre los que el agente pide confirmación antes de ejecutar. Por defecto 1. |
 | `SERPER_API_KEY` | Solo servidor | Búsqueda web del agente (`buscar_web`). Respaldo: `BRAVE_API_KEY`. |
 | `DAILY_SEARCH_LIMIT` | Solo servidor (opcional) | Límite diario de búsquedas por usuario. Default: `50`. |
 | `DAILY_CELL_LIMIT` | Solo servidor (opcional) | Límite diario de celdas de censo por usuario. Default: `300`. Los admin no tienen límite. |

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "agent:smoke": "tsx --tsconfig scripts/tsconfig.json --env-file-if-exists=.env.local scripts/agent-tools-smoke.ts"
+    "agent:smoke": "tsx --tsconfig scripts/tsconfig.json --env-file-if-exists=.env.local scripts/agent-tools-smoke.ts",
+    "agent:eval": "tsx --tsconfig scripts/tsconfig.json --env-file-if-exists=.env.local evals/agent/correr.ts",
+    "agent:mecanica": "tsx --tsconfig scripts/tsconfig.json evals/agent/mecanica.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",

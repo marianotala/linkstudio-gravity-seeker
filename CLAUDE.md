@@ -33,3 +33,14 @@ El archivo gravity-seeker.html en la raíz es la versión 1 funcionando. TODA su
 - `buscar_places` reutiliza `lib/busqueda-servidor.ts` (el núcleo de `/api/search`): cualquier cambio al censo se hace ahí y aplica a la app y al agente.
 - Llaves: `ANTHROPIC_API_KEY`, `SERPER_API_KEY` (respaldo `BRAVE_API_KEY`) — solo servidor.
 - Prueba: `npm run agent:smoke` (necesita `.env.local` con las llaves y `SMOKE_EMAIL`/`SMOKE_PASSWORD`).
+
+## Agente IA — operador (Fase A, bloque 2)
+
+- El turno del agente es `correrTurno()` en `lib/agent/run.ts`. Recibe todo inyectado (cliente del modelo, ejecutor de herramientas, bitácora): la ruta `app/api/agente/route.ts` le pasa lo real y `evals/agent/` le pasa herramientas simuladas. No importes código de servidor en `run.ts`, `herramientas-modelo.ts` ni `estado.ts`.
+- Tres niveles de modelo, elegidos por el sistema (`lib/agent/modelos.ts`): rápido (clasifica y contesta lo trivial), principal (el loop) y reconciliación (solo si el principal marca `requiere_reconciliacion` y `reconciliar` comprueba > 20% de diferencia). Los ids se pueden cambiar con `AGENT_MODEL_RAPIDO`, `AGENT_MODEL_PRINCIPAL` y `AGENT_MODEL_RECONCILIACION`.
+- El system prompt es `lib/agent/system.md`. Lleva una línea de versión: súbela en cada cambio y corre `npm run agent:eval`.
+- El modelo no ve las herramientas del bloque 1 directo sino el adaptador `lib/agent/herramientas-modelo.ts`. Las listas viven en el estado de la conversación como "conjuntos" y el modelo solo maneja ids. Ningún schema del adaptador tiene campos de latitud/longitud: las coordenadas salen de `geocodificar`, `buscar_places` o `validar_places` y nunca pasan por el modelo. No agregues una herramienta que acepte coordenadas escritas por el modelo.
+- Control de costo: `conControl()` llama `estimate()` antes de cada herramienta; si el estimado pasa de `UMBRAL_CONFIRMACION` (1 crédito; `AGENT_UMBRAL_CONFIRMACION`) y no hay aprobación, la herramienta NO corre y la interfaz muestra la tarjeta de estimado. 1 crédito = 1 MXN de costo real.
+- Máximo 12 rondas de herramientas por turno (`MAX_ITERACIONES`) y 500 puntos por consulta (`MAX_PUNTOS_CONSULTA`).
+- El gasto de los modelos se registra en `agent_tool_calls` con `herramienta = 'modelo:<id>'`; el Admin lo lee con el RPC `agente_gasto_resumen`.
+- "Terminado" para cualquier cambio del agente incluye `npm run agent:mecanica` (sin red, sin costo) y `npm run agent:eval` (modelos reales, herramientas simuladas; el reporte queda en `evals/agent/ULTIMO.md`).
