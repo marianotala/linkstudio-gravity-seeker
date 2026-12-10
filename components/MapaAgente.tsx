@@ -21,13 +21,8 @@ const PlannerMapa = dynamic(() => import("./PlannerMapa"), {
 
 const COLORES = ["#f52d87", "#27b5e2", "#9966f2", "#f59e0b", "#10b981", "#ef4444"];
 
-export default function MapaAgente({
-  titulo,
-  contenido,
-}: {
-  titulo: string;
-  contenido: ContenidoMapa;
-}) {
+/** El mapa solo (sin encabezado): lo usa también el panel de Consulta. */
+export function LienzoMapaAgente({ contenido }: { contenido: ContenidoMapa }) {
   const capas = useMemo<CapaProyecto[]>(() => {
     const grupos = new Map<string, ContenidoMapa["puntos"]>();
     for (const p of contenido.puntos) {
@@ -75,6 +70,16 @@ export default function MapaAgente({
     return salida;
   }, [contenido]);
 
+  return <PlannerMapa capas={capas} foco={null} />;
+}
+
+export default function MapaAgente({
+  titulo,
+  contenido,
+}: {
+  titulo: string;
+  contenido: ContenidoMapa;
+}) {
   return (
     <main className="flex h-screen flex-col bg-fondo">
       <header className="flex items-baseline justify-between border-b border-linea px-5 py-3">
@@ -86,7 +91,7 @@ export default function MapaAgente({
         </p>
       </header>
       <div className="relative min-h-0 flex-1">
-        <PlannerMapa capas={capas} foco={null} />
+        <LienzoMapaAgente contenido={contenido} />
       </div>
     </main>
   );

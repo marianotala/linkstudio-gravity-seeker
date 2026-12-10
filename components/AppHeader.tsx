@@ -64,6 +64,9 @@ export default function AppHeader({ usuario, status, onNueva }: AppHeaderProps) 
         {/* v2 F1: el Buscador vive dentro de cada plan (primera sección
             del menú lateral) — Mis planes es el home */}
         <nav className="ml-4 flex gap-1">
+          <Link href="/consulta" className={navCls(pathname.startsWith("/consulta"))}>
+            Consulta
+          </Link>
           <Link
             href="/planes"
             className={navCls(

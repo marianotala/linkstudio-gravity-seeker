@@ -16,6 +16,17 @@ import { createClient } from "@/lib/supabase/client";
 
 const fmt = (n: number) => n.toLocaleString("es-MX");
 
+/** Gasto del agente IA (RPC agente_gasto_resumen): modelos de Claude
+ * + herramientas, en MXN (1 crédito = 1 MXN). */
+interface GastoAgente {
+  hoy_mxn: number;
+  mes_mxn: number;
+  llamadas_mes: number;
+  conversaciones_mes: number;
+  por_modelo: { nombre: string; llamadas: number; hoy_mxn: number; mes_mxn: number }[];
+  por_herramienta: { nombre: string; llamadas: number; errores: number; hoy_mxn: number; mes_mxn: number }[];
+}
+
 interface ResumenGasto {
   hoy_mxn: number;
   mes_mxn: number;
@@ -71,7 +82,7 @@ const ETIQUETA_METODO: Record<string, string> = {
   // proveedores del AGENTE IA (los Google del agente salen arriba con
   // contexto "agente · herramienta")
   agente_busqueda_web: "Agente IA · búsqueda web (Serper)",
-  agente_claude: "Agente IA · Claude (extracción)",
+  agente_claude: "Agente IA · Claude",
 };
 
 /** Métodos de mapa: en el historial se muestran con su número de
@@ -96,6 +107,8 @@ const CAMPOS_CONFIG: { clave: keyof ConfigCostos; etiqueta: string }[] = [
 
 export default function AdminCostos() {
   const [gasto, setGasto] = useState<ResumenGasto | null>(null);
+  const [agente, setAgente] = useState<GastoAgente | null>(null);
+  const [agenteAbierto, setAgenteAbierto] = useState(false);
   const [solicitudes, setSolicitudes] = useState<SolicitudConPerfil[]>([]);
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [ocupadoId, setOcupadoId] = useState<string | null>(null);
@@ -108,6 +121,8 @@ export default function AdminCostos() {
     const supabase = createClient();
     const { data: g } = await supabase.rpc("gasto_resumen_admin");
     if (g && Object.keys(g as object).length > 0) setGasto(g as ResumenGasto);
+    const { data: a } = await supabase.rpc("agente_gasto_resumen");
+    if (a && typeof a === "object") setAgente(a as GastoAgente);
     const { data: s } = await supabase
       .from("run_requests")
       .select("*, profiles!run_requests_user_id_fkey(email, nombre)")
@@ -446,6 +461,72 @@ export default function AdminCostos() {
                 </table>
               </div>
             </div>
+
+            {agente && (
+              <div className="mt-4 rounded-lg border border-linea">
+                <button
+                  onClick={() => setAgenteAbierto((v) => !v)}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left font-mono text-xs text-zinc-300 hover:bg-superficie-hover"
+                  aria-expanded={agenteAbierto}
+                >
+                  <span>
+                    <span className="font-semibold text-texto-primario">Agente IA</span>
+                    <span className="text-zinc-500">
+                      {" "}· {fmt(agente.conversaciones_mes)} conversaciones · {fmt(agente.llamadas_mes)} llamadas en el mes
+                    </span>
+                  </span>
+                  <span className="whitespace-nowrap">
+                    <span className="text-cian">{fmtMxn(Number(agente.hoy_mxn))}</span>
+                    <span className="text-zinc-500"> hoy · </span>
+                    <span className="text-violeta">{fmtMxn(Number(agente.mes_mxn))}</span>
+                    <span className="text-zinc-500"> mes {agenteAbierto ? "▾" : "▸"}</span>
+                  </span>
+                </button>
+                {agenteAbierto && (
+                  <div className="grid gap-4 border-t border-linea p-3 lg:grid-cols-2">
+                    {[
+                      { titulo: "Por modelo", filas: agente.por_modelo },
+                      { titulo: "Por herramienta", filas: agente.por_herramienta },
+                    ].map((t) => (
+                      <div key={t.titulo}>
+                        <p className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-zinc-500">
+                          {t.titulo}
+                        </p>
+                        {t.filas.length === 0 ? (
+                          <p className="font-mono text-[11px] text-zinc-600">Sin uso este mes.</p>
+                        ) : (
+                          <table className="w-full text-left font-mono text-xs">
+                            <thead className="text-zinc-500">
+                              <tr>
+                                <th className="py-1.5 pr-3 font-medium">{t.titulo === "Por modelo" ? "Modelo" : "Herramienta"}</th>
+                                <th className="py-1.5 pr-3 text-right font-medium">Llamadas</th>
+                                <th className="py-1.5 pr-3 text-right font-medium">Hoy</th>
+                                <th className="py-1.5 text-right font-medium">Mes</th>
+                              </tr>
+                            </thead>
+                            <tbody className="text-zinc-300">
+                              {t.filas.map((f) => (
+                                <tr key={f.nombre} className="border-t border-linea/60">
+                                  <td className="py-1.5 pr-3">{f.nombre}</td>
+                                  <td className="py-1.5 pr-3 text-right text-zinc-500">{fmt(Number(f.llamadas))}</td>
+                                  <td className="py-1.5 pr-3 text-right text-cian">{fmtMxn(Number(f.hoy_mxn))}</td>
+                                  <td className="py-1.5 text-right text-violeta">{fmtMxn(Number(f.mes_mxn))}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                      </div>
+                    ))}
+                    <p className="font-mono text-[10px] leading-relaxed text-zinc-500 lg:col-span-2">
+                      Costo real sin markup (1 crédito = 1 MXN). Los modelos también aparecen arriba, en «Por
+                      método», como Agente IA · Claude; las llamadas a Google del agente, con contexto «agente ·
+                      herramienta».
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {gasto.contextos.length > 0 && (
               <div className="mt-4">
