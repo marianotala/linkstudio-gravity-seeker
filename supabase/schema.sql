@@ -4023,3 +4023,110 @@ begin
     end if;
   end loop;
 end $$;
+
+
+-- ==================================================================
+-- MIGRACIÓN agente_operador (Fase A, bloque 2): conversaciones y
+-- mensajes del agente + resumen de gasto para el Admin.
+-- ==================================================================
+-- ==================================================================
+-- SEEKER IA — FASE A, BLOQUE 2: AGENTE OPERADOR
+-- Aplicada en vivo como migración agente_operador.
+-- (a) agent_conversations: una fila por conversación — historial que
+--     se le reenvía al modelo, conjuntos de datos (listas de puntos y
+--     páginas que el modelo referencia por id) y aprobaciones de gasto.
+-- (b) agent_messages: los mensajes como los ve el usuario (bloques).
+-- (c) agente_gasto_resumen: gasto del agente por modelo y herramienta
+--     para la fila "Agente IA" del Admin.
+-- ==================================================================
+
+create table if not exists public.agent_conversations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  plan_id uuid references public.projects (id) on delete set null,
+  titulo text not null default 'Nueva consulta',
+  estado jsonb not null default '{}'::jsonb,  -- {historial, conjuntos, aprobaciones, ...}
+  creditos numeric(12,2) not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists agent_conversations_user_idx
+  on public.agent_conversations (user_id, updated_at desc);
+
+alter table public.agent_conversations enable row level security;
+drop policy if exists "agente conv: propias" on public.agent_conversations;
+create policy "agente conv: propias"
+  on public.agent_conversations for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create table if not exists public.agent_messages (
+  id bigint generated always as identity primary key,
+  conversacion_id uuid not null references public.agent_conversations (id) on delete cascade,
+  rol text not null check (rol in ('usuario', 'agente')),
+  bloques jsonb not null default '[]'::jsonb,
+  creditos numeric(12,2) not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists agent_messages_conv_idx
+  on public.agent_messages (conversacion_id, id);
+
+alter table public.agent_messages enable row level security;
+drop policy if exists "agente msj: de conversaciones propias" on public.agent_messages;
+create policy "agente msj: de conversaciones propias"
+  on public.agent_messages for all to authenticated
+  using (exists (
+    select 1 from public.agent_conversations c
+    where c.id = conversacion_id and c.user_id = auth.uid()))
+  with check (exists (
+    select 1 from public.agent_conversations c
+    where c.id = conversacion_id and c.user_id = auth.uid()));
+
+-- Gasto del agente (solo admin). Las filas 'modelo:<id>' de
+-- agent_tool_calls son las llamadas a Claude del propio agente; el
+-- resto son herramientas. OJO: lo que el agente gasta en Google ya
+-- está también en las filas de Google del historial general.
+create or replace function public.agente_gasto_resumen()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_hoy timestamptz := date_trunc('day', now() at time zone 'America/Mexico_City') at time zone 'America/Mexico_City';
+  v_mes timestamptz := date_trunc('month', now() at time zone 'America/Mexico_City') at time zone 'America/Mexico_City';
+begin
+  if not public.es_admin() then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'hoy_mxn', (select coalesce(sum(costo_mxn), 0) from agent_tool_calls where created_at >= v_hoy),
+    'mes_mxn', (select coalesce(sum(costo_mxn), 0) from agent_tool_calls where created_at >= v_mes),
+    'llamadas_mes', (select count(*) from agent_tool_calls where created_at >= v_mes),
+    'conversaciones_mes', (select count(distinct conversacion) from agent_tool_calls where created_at >= v_mes),
+    'por_modelo', (
+      select coalesce(jsonb_agg(f order by (f ->> 'mes_mxn')::numeric desc), '[]'::jsonb) from (
+        select jsonb_build_object(
+          'nombre', substr(herramienta, 8),
+          'llamadas', count(*),
+          'hoy_mxn', coalesce(sum(costo_mxn) filter (where created_at >= v_hoy), 0),
+          'mes_mxn', coalesce(sum(costo_mxn), 0)) as f
+        from agent_tool_calls
+        where created_at >= v_mes and herramienta like 'modelo:%'
+        group by herramienta) t),
+    'por_herramienta', (
+      select coalesce(jsonb_agg(f order by (f ->> 'mes_mxn')::numeric desc), '[]'::jsonb) from (
+        select jsonb_build_object(
+          'nombre', herramienta,
+          'llamadas', count(*),
+          'errores', count(*) filter (where error is not null),
+          'hoy_mxn', coalesce(sum(costo_mxn) filter (where created_at >= v_hoy), 0),
+          'mes_mxn', coalesce(sum(costo_mxn), 0)) as f
+        from agent_tool_calls
+        where created_at >= v_mes and herramienta not like 'modelo:%'
+        group by herramienta) t)
+  );
+end;
+$$;
+revoke execute on function public.agente_gasto_resumen() from public, anon;
+grant execute on function public.agente_gasto_resumen() to authenticated;
