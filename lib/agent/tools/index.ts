@@ -11,7 +11,7 @@ import { buscarWeb, leerPagina } from "./buscar-web";
 import { censarUniverso } from "./censar-universo";
 import { consultarCache } from "./consultar-cache";
 import {
-  aCreditos,
+  creditosDeMxn,
   ErrorHerramienta,
   type CostoReal,
   type CtxHerramienta,
@@ -24,6 +24,7 @@ import { extraerUbicaciones } from "./extraer-ubicaciones";
 import { geocodificar } from "./geocodificar";
 import { plannerLeer } from "./planner-leer";
 import { renderMapa } from "./render-mapa";
+import { validarPlaces } from "./validar-places";
 
 export const HERRAMIENTAS = {
   buscar_web: buscarWeb,
@@ -31,6 +32,7 @@ export const HERRAMIENTAS = {
   extraer_ubicaciones: extraerUbicaciones,
   geocodificar,
   buscar_places: buscarPlaces,
+  validar_places: validarPlaces,
   censar_universo: censarUniverso,
   consultar_cache: consultarCache,
   render_mapa: renderMapa,
@@ -49,7 +51,7 @@ export interface ResultadoHerramienta<S = unknown> {
   salida?: S;
   error?: string;
   estimado: Estimacion;
-  /** Créditos reales = costo real en USD / 0.01. */
+  /** Créditos reales = costo real en MXN (1 crédito = 1 MXN). */
   creditos_reales: number;
   costo_real: CostoReal | null;
   duracion_ms: number;
@@ -191,7 +193,7 @@ export async function ejecutarHerramienta(
       herramienta: nombre,
       salida: datos,
       estimado,
-      creditos_reales: aCreditos(datos.costo_real.usd),
+      creditos_reales: creditosDeMxn(datos.costo_real.mxn),
       costo_real: datos.costo_real,
       duracion_ms,
       para_modelo: h.datosExternos ? envolverDatosExternos(nombre, json) : json,
@@ -206,6 +208,27 @@ export async function ejecutarHerramienta(
     if (!(e instanceof ErrorHerramienta)) ctx.logger.error(mensaje, e);
     return fallo(mensaje, estimado);
   }
+}
+
+/**
+ * Solo estima (valida la entrada y llama estimate): no gasta ni
+ * registra. Lanza ErrorHerramienta si la entrada no es válida.
+ */
+export async function estimarHerramienta(
+  nombre: string,
+  inputCrudo: unknown,
+  ctx: CtxHerramienta
+): Promise<Estimacion> {
+  const h = (HERRAMIENTAS as unknown as Record<string, Herramienta | undefined>)[nombre];
+  if (!h) throw new ErrorHerramienta(`No existe la herramienta "${nombre}".`);
+  const entrada = h.entrada.safeParse(inputCrudo);
+  if (!entrada.success) {
+    const e = entrada.error.issues[0];
+    throw new ErrorHerramienta(
+      `Entrada inválida${e?.path.length ? ` en "${e.path.join(".")}"` : ""}: ${e?.message ?? "revisa el schema"}`
+    );
+  }
+  return h.estimate(entrada.data, ctx);
 }
 
 export { INSTRUCCION_DATOS_EXTERNOS, envolverDatosExternos } from "./datos-externos";

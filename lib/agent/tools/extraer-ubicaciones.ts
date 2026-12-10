@@ -71,7 +71,7 @@ const tokensAprox = (s: string) => Math.ceil(s.length / 3.5);
 export const extraerUbicaciones = definirHerramienta({
   nombre: "extraer_ubicaciones",
   descripcion:
-    "Convierte un texto (normalmente lo que regresó leer_pagina del localizador de una marca) en una lista estructurada de ubicaciones: {nombre, direccion, ciudad, estado, telefono}. Úsala cuando ya tienes el texto con las sucursales y necesitas la lista limpia. NO regresa coordenadas ni las conoce: para ubicar los puntos en el mapa pasa la lista a geocodificar. Si el texto no menciona ubicaciones regresa una lista vacía (no inventa). Acepta hasta 60,000 caracteres por llamada; textos más largos se procesan por partes. Costo: fracciones de crédito (Claude Haiku).",
+    "Convierte un texto (normalmente lo que regresó leer_pagina del localizador de una marca) en una lista estructurada de ubicaciones: {nombre, direccion, ciudad, estado, telefono}. Úsala cuando ya tienes el texto con las sucursales y necesitas la lista limpia. NO regresa coordenadas ni las conoce: para ubicar los puntos en el mapa pasa la lista a geocodificar. Si el texto no menciona ubicaciones regresa una lista vacía (no inventa). Acepta hasta 60,000 caracteres por llamada; textos más largos se procesan por partes. Costo: centavos.",
   entrada: z.object({
     texto: z.string().min(20).max(60000),
     marca: z.string().trim().min(1).max(80).describe("Marca cuyas ubicaciones se buscan"),
@@ -85,13 +85,14 @@ export const extraerUbicaciones = definirHerramienta({
     incompleto: z.boolean(),
   }),
   datosExternos: true,
-  async estimate(input) {
+  async estimate(input, ctx) {
+    const cfg = await configDe(ctx);
     const entrada = tokensAprox(SISTEMA) + tokensAprox(input.texto) + 200;
     // salida: como mucho, una fracción del texto vuelve como JSON
     const salida = Math.min(16000, Math.ceil(tokensAprox(input.texto) * 0.6) + 300);
     const usd = costoClaudeUsd(MODELO_EXTRACCION, entrada, salida);
     return {
-      creditos: aCreditos(usd),
+      creditos: aCreditos(usd, cfg.tipo_cambio_mxn),
       detalle: `${MODELO_EXTRACCION}: ~${entrada.toLocaleString("es-MX")} tokens de entrada y hasta ~${salida.toLocaleString("es-MX")} de salida ≈ US$${usd.toFixed(4)} (techo; el real suele ser menor).`,
     };
   },

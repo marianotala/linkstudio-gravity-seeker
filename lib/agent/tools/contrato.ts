@@ -7,9 +7,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-/** 1 crédito = US$0.01. Unidad en la que el agente presupuesta ANTES
- * de ejecutar (estimate); el costo real se registra en USD y MXN. */
-export const USD_POR_CREDITO = 0.01;
+/** 1 crédito = 1 MXN de costo real, sin markup (Fase A; la tabla de
+ * precios llega en Fase C). Unidad en la que el agente presupuesta
+ * ANTES de ejecutar (estimate) y en la que se muestra el costo al
+ * usuario; el costo real se registra además en USD y MXN. */
+export const MXN_POR_CREDITO = 1;
 
 export interface LoggerAgente {
   info: (mensaje: string, datos?: unknown) => void;
@@ -30,7 +32,7 @@ export interface CtxHerramienta {
 }
 
 export interface Estimacion {
-  /** Créditos estimados (1 crédito = US$0.01). */
+  /** Créditos estimados (1 crédito = 1 MXN de costo real). */
   creditos: number;
   /** Explicación legible: de dónde sale el número. */
   detalle: string;
@@ -93,7 +95,10 @@ export function definirHerramienta<E extends z.ZodTypeAny, S extends z.ZodTypeAn
 export const r2 = (v: number) => Math.round(v * 100) / 100;
 export const r4 = (v: number) => Math.round(v * 10000) / 10000;
 export const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
-export const aCreditos = (usd: number) => r2(usd / USD_POR_CREDITO);
+/** USD a créditos con el tipo de cambio de app_config.costos. */
+export const aCreditos = (usd: number, tipoCambioMxn: number) =>
+  r2((usd * tipoCambioMxn) / MXN_POR_CREDITO);
+export const creditosDeMxn = (mxn: number) => r2(mxn / MXN_POR_CREDITO);
 
 /** Error con mensaje pensado para que el agente lo lea y corrija. */
 export class ErrorHerramienta extends Error {}

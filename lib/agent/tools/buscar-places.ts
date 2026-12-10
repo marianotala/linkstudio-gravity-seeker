@@ -128,7 +128,7 @@ export const buscarPlaces = definirHerramienta({
       // demasiado grande para leer llave por llave: cota superior
       const usd = t.celdasAprox * (nText * costoText + nNearby * costoNearby);
       return {
-        creditos: aCreditos(usd),
+        creditos: aCreditos(usd, cfg.tipo_cambio_mxn),
         detalle: `${t.etiqueta}: ~${t.celdasAprox.toLocaleString("es-MX")} celdas de ${radioCelda / 1000} km × ${consultas.length} consulta(s) ≈ US$${usd.toFixed(2)} SIN descontar caché (territorio demasiado grande para verificarlo). Excede el tope de ${MAX_CELDAS_EJECUCION} celdas por llamada: pártelo por ciudad o estado.`,
       };
     }
@@ -141,7 +141,7 @@ export const buscarPlaces = definirHerramienta({
         ? ` Excede el tope de ${MAX_CELDAS_EJECUCION} celdas por llamada: pártelo en territorios más chicos.`
         : "";
     return {
-      creditos: aCreditos(usd),
+      creditos: aCreditos(usd, cfg.tipo_cambio_mxn),
       detalle: `${t.etiqueta}: ${t.celdas.length} celdas de ${radioCelda / 1000} km × ${consultas.length} consulta(s) = ${e.total} chunks · ${e.enCache} en caché ($0)${edad} · ${e.total - e.enCache} nuevos ≈ US$${usd.toFixed(2)} (MXN ${(usd * cfg.tipo_cambio_mxn).toFixed(2)}; Text Search con factor de paginación ${cfg.factor_paginacion}).${tope}`,
     };
   },

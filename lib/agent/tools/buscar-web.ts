@@ -87,7 +87,7 @@ async function buscarBrave(q: string, pais: string, n: number): Promise<Resultad
 export const buscarWeb = definirHerramienta({
   nombre: "buscar_web",
   descripcion:
-    'Busca en la web abierta y regresa una lista de resultados (url, título y extracto). Úsala para ENCONTRAR la página donde una marca publica sus ubicaciones — el localizador oficial de sucursales, agencias o tiendas ("agencias Geely México", "sucursales Sephora") — o para verificar datos públicos de una marca. No regresa el contenido de las páginas: después llama leer_pagina con la url que elijas (prefiere el dominio oficial de la marca). No sirve para buscar negocios en un mapa: para eso usa buscar_places. Cuesta ~0.1 créditos por consulta.',
+    'Busca en la web abierta y regresa una lista de resultados (url, título y extracto). Úsala para ENCONTRAR la página donde una marca publica sus ubicaciones — el localizador oficial de sucursales, agencias o tiendas ("agencias Geely México", "sucursales Sephora") — o para verificar datos públicos de una marca. No regresa el contenido de las páginas: después llama leer_pagina con la url que elijas (prefiere el dominio oficial de la marca). No sirve para buscar negocios en un mapa: para eso usa buscar_places. Cuesta centavos por consulta.',
   entrada: z.object({
     consulta: z.string().trim().min(2).max(200).describe("Texto de búsqueda, como lo escribirías en Google"),
     pais: PAISES,
@@ -103,7 +103,7 @@ export const buscarWeb = definirHerramienta({
     const cfg = await configDe(ctx);
     const usd = cfg.usd_busqueda_web_por_mil / 1000;
     return {
-      creditos: aCreditos(usd),
+      creditos: aCreditos(usd, cfg.tipo_cambio_mxn),
       detalle: `1 consulta de búsqueda web (${proveedorBusqueda() ?? "sin proveedor configurado"}) ≈ US$${usd.toFixed(4)}.`,
     };
   },

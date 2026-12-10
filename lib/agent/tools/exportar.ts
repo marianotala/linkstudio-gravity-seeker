@@ -37,6 +37,20 @@ const DatosSchema = z.object({
   universo: UniversoSchema.nullable().optional(),
   criterio_universo: z.string().max(300).optional(),
   radio_m: z.number().min(0).max(50000).optional(),
+  /** Ubicaciones que NO geocodificaron: van en su propia hoja del
+   * Excel, sin coordenada (nunca se inventa una). */
+  sin_coordenada: z
+    .array(
+      z.object({
+        nombre: z.string().max(300),
+        direccion: z.string().max(400).nullable().optional(),
+        ciudad: z.string().max(160).nullable().optional(),
+        estado: z.string().max(160).nullable().optional(),
+        motivo: z.string().max(300).nullable().optional(),
+      })
+    )
+    .max(5000)
+    .optional(),
 });
 
 function aPoi(p: z.infer<typeof PuntoExport>, i: number): Poi {
@@ -127,6 +141,19 @@ export const exportar = definirHerramienta({
           : null,
         datos.radio_m || undefined
       );
+      if (datos.sin_coordenada?.length) {
+        const hoja = XLSX.utils.aoa_to_sheet([
+          ["Nombre", "Dirección", "Ciudad", "Estado", "Motivo"],
+          ...datos.sin_coordenada.map((u) => [
+            u.nombre,
+            u.direccion ?? "",
+            u.ciudad ?? "",
+            u.estado ?? "",
+            u.motivo ?? "La dirección no geocodificó",
+          ]),
+        ]);
+        XLSX.utils.book_append_sheet(wb, hoja, "Sin coordenada");
+      }
       cuerpo = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
       archivo = `Seeker_${slug(datos.titulo)}_${fecha.toISOString().slice(0, 10)}.xlsx`;
       tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

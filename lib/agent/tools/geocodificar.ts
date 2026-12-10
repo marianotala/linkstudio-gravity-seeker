@@ -37,7 +37,7 @@ export function consultaDeDireccion(d: Entrada): string {
 export const geocodificar = definirHerramienta({
   nombre: "geocodificar",
   descripcion:
-    "Convierte direcciones en coordenadas (lat/lng) con Google Geocoding y agrega municipio y entidad resueltos sobre el catálogo propio de Seeker. Es la ÚNICA fuente válida de coordenadas a partir de una dirección: úsala con la lista que regresó extraer_ubicaciones (acepta objetos {nombre, direccion, ciudad, estado}) o con direcciones sueltas, antes de censar_universo o render_mapa. Las direcciones ya consultadas en los últimos 30 días salen del caché sin costo; las nuevas cuestan ~0.5 créditos cada una. Cada resultado trae `ok`; los que fallan (dirección ambigua o inexistente) vienen con `error` y sin coordenadas — no los inventes. Máximo 200 direcciones por llamada.",
+    "Convierte direcciones en coordenadas (lat/lng) con Google Geocoding y agrega municipio y entidad resueltos sobre el catálogo propio de Seeker. Es la ÚNICA fuente válida de coordenadas a partir de una dirección: úsala con la lista que regresó extraer_ubicaciones (acepta objetos {nombre, direccion, ciudad, estado}) o con direcciones sueltas, antes de censar_universo o render_mapa. Las direcciones ya consultadas en los últimos 30 días salen del caché sin costo; las nuevas cuestan ~0.1 créditos cada una. Cada resultado trae `ok`; los que fallan (dirección ambigua o inexistente) vienen con `error` y sin coordenadas — no los inventes. Máximo 200 direcciones por llamada.",
   entrada: z.object({
     direcciones: z.array(DireccionSchema).min(1).max(200),
   }),
@@ -79,7 +79,7 @@ export const geocodificar = definirHerramienta({
     const nuevas = consultas.length - enCache;
     const usd = (nuevas * costoLlamadaMxn("geocode", cfg)) / cfg.tipo_cambio_mxn;
     return {
-      creditos: aCreditos(usd),
+      creditos: aCreditos(usd, cfg.tipo_cambio_mxn),
       detalle: `${consultas.length} direcciones: ${enCache} en caché ($0) · ${nuevas} nuevas × US$${(cfg.usd_geocode_por_mil / 1000).toFixed(4)} = US$${usd.toFixed(4)}.`,
     };
   },

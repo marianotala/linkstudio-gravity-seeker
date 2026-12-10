@@ -218,7 +218,7 @@ async function main() {
   const segundos = (Date.now() - t0) / 1000;
   const usd = filas.reduce((t, f) => t + f.usd, 0);
   const estimado = filas.reduce((t, f) => t + f.estimado, 0);
-  console.log("\nESTIMADO vs REAL (1 crédito = US$0.01)");
+  console.log("\nESTIMADO vs REAL (1 crédito = 1 MXN de costo real)");
   console.table(
     filas.map((f) => ({
       herramienta: f.herramienta,
@@ -232,7 +232,7 @@ async function main() {
     }))
   );
   console.log(
-    `TOTAL: ${segundos.toFixed(1)} s · estimado ${estimado.toFixed(2)} cr · real US$${usd.toFixed(4)} (${(usd * 100).toFixed(2)} cr)`
+    `TOTAL: ${segundos.toFixed(1)} s · estimado ${estimado.toFixed(2)} cr · real ${filas.reduce((t, f) => t + f.real, 0).toFixed(2)} cr · US$${usd.toFixed(4)}`
   );
 
   // la bitácora debe tener una fila por llamada
