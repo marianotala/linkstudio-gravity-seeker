@@ -6,7 +6,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { estadoDe } from "@/lib/agent/estado";
+import { estadoDe, filaVacia, guardarConjunto } from "@/lib/agent/estado";
 import { correrTurno, type TurnoHistorial } from "@/lib/agent/run";
 import { cargarPromptSistema } from "@/lib/agent/sistema";
 import { textoDeBloques, type Bloque, type EventoAgente } from "@/lib/agent/tipos";
@@ -23,6 +23,22 @@ const Body = z.object({
   plan_id: z.string().uuid().optional(),
   mensaje: z.string().trim().max(4000).default(""),
   accion: z.enum(["continuar", "cancelar"]).optional(),
+  /** Hoja cargada por el usuario (chip "Universo 18+ alrededor de mis
+   * puntos"): entra como CONJUNTO al estado — el modelo ve el id y el
+   * total, nunca reescribe la lista. */
+  puntos: z
+    .array(
+      z.object({
+        nombre: z.string().trim().max(160).default(""),
+        direccion: z.string().trim().max(300).optional(),
+        lat: z.number().min(-90).max(90).optional(),
+        lng: z.number().min(-180).max(180).optional(),
+      })
+    )
+    .max(5000)
+    .optional(),
+  /** Nombre del archivo del que salieron los puntos. */
+  origen_archivo: z.string().trim().max(120).optional(),
 });
 
 export async function POST(req: Request) {
@@ -100,6 +116,32 @@ export async function POST(req: Request) {
   });
 
   const estado = estadoDe(estadoCrudo);
+
+  // Hoja del usuario → conjunto en el estado (antes de correr el
+  // turno, para que el modelo la vea en <estado_conversacion>).
+  const puntosHoja = parsed.data.puntos ?? [];
+  if (puntosHoja.length > 0) {
+    const filas = puntosHoja.map((p) => ({
+      ...filaVacia(p.nombre || "(sin nombre)"),
+      direccion: p.direccion ?? null,
+      lat: typeof p.lat === "number" ? p.lat : null,
+      lng: typeof p.lng === "number" ? p.lng : null,
+      nota:
+        typeof p.lat === "number" && typeof p.lng === "number"
+          ? null
+          : "sin coordenada (hoja del usuario)",
+    }));
+    const conXY = filas.filter((f) => f.lat !== null).length;
+    guardarConjunto(estado, {
+      tipo: conXY > 0 ? "puntos" : "ubicaciones",
+      descripcion: `Hoja cargada por el usuario${
+        parsed.data.origen_archivo ? ` "${parsed.data.origen_archivo}"` : ""
+      } (${filas.length} registros, ${conXY} con coordenada)`,
+      origen: "carga_usuario",
+      filas,
+    });
+  }
+
   const cfg = await cargarConfigCostos(supabase);
   const ctx: CtxHerramienta = {
     userId: user.id,

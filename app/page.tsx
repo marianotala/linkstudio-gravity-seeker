@@ -1,15 +1,17 @@
 import { redirect } from "next/navigation";
+import ConsultaView from "@/components/ConsultaView";
 import { createClient } from "@/lib/supabase/server";
+import type { PerfilUsuario } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Todo vive en planes: "/" (el modo consulta viejo) redirige a Mis
- * planes. Los links legados que reabrían una búsqueda o un censo
- * (?cargar / ?duplicar / ?censo) siguen funcionando: van al buscador
- * completo de la sección Puntos de interés del plan personal de
- * Exploración (creado automático), con los mismos parámetros — nada
- * se pierde.
+ * LA IA ES LA HOME: "/" es la Consulta (el agente de Seeker) a
+ * pantalla completa. Los links legados que reabrían una búsqueda o un
+ * censo (?cargar / ?duplicar / ?censo) siguen funcionando: van al
+ * buscador completo de la sección Puntos de interés del plan personal
+ * de Exploración (creado automático), con los mismos parámetros —
+ * nada se pierde. /planes, /censos, /ooh y /admin siguen igual.
  */
 export default async function Home({
   searchParams,
@@ -28,7 +30,18 @@ export default async function Home({
     (k) => typeof searchParams[k] === "string" && searchParams[k] !== ""
   );
   if (legados.length === 0) {
-    redirect("/planes");
+    const { data } = await supabase
+      .from("profiles")
+      .select("id, email, nombre, rol")
+      .eq("id", user.id)
+      .single();
+    const perfil: PerfilUsuario = (data as PerfilUsuario | null) ?? {
+      id: user.id,
+      email: user.email ?? "",
+      nombre: null,
+      rol: "vendedor",
+    };
+    return <ConsultaView usuario={perfil} />;
   }
 
   // plan personal de exploración (uno por usuario, tipo 'exploracion')

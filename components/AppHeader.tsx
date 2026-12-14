@@ -61,18 +61,16 @@ export default function AppHeader({ usuario, status, onNueva }: AppHeaderProps) 
             Seeker — point of interest intelligence · powered by Link Studio
           </div>
         </div>
-        {/* v2 F1: el Buscador vive dentro de cada plan (primera sección
-            del menú lateral) — Mis planes es el home */}
+        {/* la Consulta (el agente) es la home; este header vive en las
+            secciones clásicas (Planes, Censos, OOH, Admin) */}
         <nav className="ml-4 flex gap-1">
-          <Link href="/consulta" className={navCls(pathname.startsWith("/consulta"))}>
+          <Link href="/" className={navCls(pathname.startsWith("/consulta"))}>
             Consulta
           </Link>
           <Link
             href="/planes"
             className={navCls(
-              pathname === "/" ||
-                pathname === "/planes" ||
-                pathname.startsWith("/planner")
+              pathname === "/planes" || pathname.startsWith("/planner")
             )}
           >
             Mis planes

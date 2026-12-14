@@ -1,13 +1,18 @@
 "use client";
 
-// CONSULTA — el agente de Seeker. Tres columnas: historial de
-// conversaciones, chat y panel derecho con el mapa y los archivos que
-// el agente va generando. Los mensajes del agente se arman con
-// bloques: texto, tarjeta de estimado (Continuar / Cancelar), mapa,
-// archivo y chips de siguiente paso que se mandan con un clic.
+// CONSULTA — la puerta de entrada de Seeker. El agente es la home:
+// al entrar, un campo grande centrado con chips de ejemplo (estilo
+// Claude/ChatGPT); al conversar, chat con el mapa y los archivos que
+// el agente genera en el panel derecho. La navegación vive en una
+// barra lateral colapsable (drawer en móvil): Nueva consulta,
+// historial de conversaciones y las secciones de siempre (Planes,
+// Censos, OOH, Admin). Los mensajes del agente se arman con bloques:
+// texto, estimado (Continuar / Cancelar), mapa, archivo y chips.
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import AppHeader from "./AppHeader";
+import GravityMark, { GravityFirma } from "./GravityMark";
 import { LienzoMapaAgente } from "./MapaAgente";
 import { Boton } from "./ui";
 import { ContenidoMapaSchema, type ContenidoMapa } from "@/lib/agent/mapa";
@@ -18,6 +23,7 @@ import {
   type EventoAgente,
   type MensajeAgente,
 } from "@/lib/agent/tipos";
+import { parsearArchivo } from "@/lib/parse";
 import { createClient } from "@/lib/supabase/client";
 import type { PerfilUsuario } from "@/lib/types";
 
@@ -25,11 +31,21 @@ type BloqueMapa = Extract<Bloque, { tipo: "mapa" }>;
 type BloqueArchivo = Extract<Bloque, { tipo: "archivo" }>;
 type BloqueEstimado = Extract<Bloque, { tipo: "estimado" }>;
 
+/** Chips de ejemplo de la home. El último abre la carga de CSV. */
 const SUGERENCIAS = [
-  "Quiero todos los distribuidores Geely en México con coordenadas en un Excel",
+  "Distribuidores Geely en México con coordenadas",
   "¿Cuántas tiendas de conveniencia hay en Mérida?",
-  "¿Qué universo hay a 3 km de las sucursales de mi plan?",
-];
+  "Competencia de cafeterías a 1 km de los Starbucks de Polanco",
+] as const;
+const SUGERENCIA_CSV = "Universo 18+ alrededor de mis puntos";
+
+/** Puntos de una hoja cargada que viajan con el mensaje. */
+interface PuntoHoja {
+  nombre: string;
+  direccion?: string;
+  lat?: number;
+  lng?: number;
+}
 
 // ------------------------------------------------------------------
 // Texto del agente: párrafos, listas y **negritas** (sin HTML crudo)
@@ -82,6 +98,24 @@ function TextoAgente({ texto }: { texto: string }) {
             </p>
           )
         )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------
+// Indicador de actividad: el paso REAL en curso (mismo componente en
+// la home, el chat y el campo de entrada)
+// ------------------------------------------------------------------
+
+function PasoEnCurso({ texto }: { texto: string }) {
+  return (
+    <div
+      className="flex items-center gap-2.5 text-[13px] text-texto-secundario"
+      role="status"
+      aria-live="polite"
+    >
+      <span className="dot-pulso h-2 w-2 shrink-0 rounded-full bg-cian" />
+      <span className="truncate">{texto}</span>
     </div>
   );
 }
@@ -194,11 +228,14 @@ function PanelDerecho({
   mapa,
   mapas,
   archivos,
+  planId,
   onElegirMapa,
 }: {
   mapa: BloqueMapa | null;
   mapas: BloqueMapa[];
   archivos: BloqueArchivo[];
+  /** Plan ligado a la conversación: habilita "Abrir en Planes". */
+  planId: string | null;
   onElegirMapa: (m: BloqueMapa) => void;
 }) {
   const [contenido, setContenido] = useState<ContenidoMapa | null>(null);
@@ -236,23 +273,30 @@ function PanelDerecho({
             </div>
           )}
         </div>
-        {mapas.length > 1 && (
-          <select
-            className="campo !w-auto !py-1 !text-xs"
-            value={mapaId ?? ""}
-            onChange={(e) => {
-              const m = mapas.find((x) => x.mapa_id === e.target.value);
-              if (m) onElegirMapa(m);
-            }}
-            aria-label="Mapa a mostrar"
-          >
-            {mapas.map((m) => (
-              <option key={m.mapa_id} value={m.mapa_id}>
-                {m.titulo}
-              </option>
-            ))}
-          </select>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {mapas.length > 1 && (
+            <select
+              className="campo !w-auto !py-1 !text-xs"
+              value={mapaId ?? ""}
+              onChange={(e) => {
+                const m = mapas.find((x) => x.mapa_id === e.target.value);
+                if (m) onElegirMapa(m);
+              }}
+              aria-label="Mapa a mostrar"
+            >
+              {mapas.map((m) => (
+                <option key={m.mapa_id} value={m.mapa_id}>
+                  {m.titulo}
+                </option>
+              ))}
+            </select>
+          )}
+          {planId && (
+            <Link href={`/planner/${planId}`} className="btn-secundario !px-2.5 !py-1 !text-xs">
+              Abrir en Planes
+            </Link>
+          )}
+        </div>
       </div>
       <div className="relative min-h-0 flex-1 bg-panel2">
         {contenido ? (
@@ -280,20 +324,168 @@ function PanelDerecho({
 }
 
 // ------------------------------------------------------------------
+// Barra lateral: Nueva consulta, historial y las secciones de Seeker
+// ------------------------------------------------------------------
+
+const SECCIONES: { href: string; etiqueta: string; soloAdmin?: boolean }[] = [
+  { href: "/planes", etiqueta: "Planes" },
+  { href: "/censos", etiqueta: "Censos" },
+  { href: "/ooh", etiqueta: "OOH" },
+  { href: "/admin", etiqueta: "Admin", soloAdmin: true },
+];
+
+function Sidebar({
+  usuario,
+  conversaciones,
+  conversacionId,
+  ocupado,
+  colapsada,
+  onColapsar,
+  onNueva,
+  onAbrir,
+  onCerrarDrawer,
+}: {
+  usuario: PerfilUsuario | null;
+  conversaciones: ConversacionResumen[];
+  conversacionId: string | null;
+  ocupado: boolean;
+  colapsada: boolean;
+  onColapsar: () => void;
+  onNueva: () => void;
+  onAbrir: (id: string) => void;
+  onCerrarDrawer: () => void;
+}) {
+  const router = useRouter();
+
+  async function cerrarSesion() {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      {/* logo + colapsar */}
+      <div className={`flex items-center border-b border-linea px-3 py-3 ${colapsada ? "justify-center" : "justify-between"}`}>
+        {colapsada ? (
+          <GravityMark size={24} />
+        ) : (
+          <Link href="/" onClick={onCerrarDrawer} aria-label="Seeker — inicio">
+            <GravityFirma height={20} />
+          </Link>
+        )}
+        <button
+          onClick={onColapsar}
+          className={`rounded-control px-1.5 py-1 font-mono text-xs text-texto-terciario transition-colors duration-rapida hover:bg-superficie-hover hover:text-texto-primario max-md:hidden ${colapsada ? "mt-2 absolute left-3 top-12" : ""}`}
+          title={colapsada ? "Expandir la barra" : "Colapsar la barra"}
+          aria-label={colapsada ? "Expandir la barra lateral" : "Colapsar la barra lateral"}
+        >
+          {colapsada ? "»" : "«"}
+        </button>
+      </div>
+
+      <div className="p-3">
+        <Boton
+          variante="primario"
+          compacto
+          className="w-full"
+          onClick={() => {
+            onNueva();
+            onCerrarDrawer();
+          }}
+          disabled={ocupado}
+          title="Empieza una conversación nueva con el agente"
+        >
+          {colapsada ? "+" : "+ Nueva consulta"}
+        </Boton>
+      </div>
+
+      {/* historial de conversaciones */}
+      {!colapsada && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {conversaciones.length === 0 && (
+            <p className="px-2 py-3 text-[12px] text-texto-terciario">Tus consultas aparecerán aquí.</p>
+          )}
+          {conversaciones.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => {
+                if (!ocupado) {
+                  onAbrir(c.id);
+                  onCerrarDrawer();
+                }
+              }}
+              disabled={ocupado}
+              className={`mb-1 block w-full rounded-control px-2.5 py-2 text-left transition-colors duration-rapida ${
+                c.id === conversacionId ? "bg-superficie-hover" : "hover:bg-superficie-hover"
+              }`}
+            >
+              <div className="truncate text-[13px] font-medium text-texto-primario">{c.titulo}</div>
+              <div className="text-[11px] tabular-nums text-texto-terciario">
+                {new Date(c.updated_at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} ·{" "}
+                {fmtCreditos(Number(c.creditos) || 0)}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      {colapsada && <div className="min-h-0 flex-1" />}
+
+      {/* secciones de Seeker (lo que antes era el header) */}
+      <nav className="border-t border-linea p-2">
+        {SECCIONES.filter((s) => !s.soloAdmin || usuario?.rol === "admin").map((s) => (
+          <Link
+            key={s.href}
+            href={s.href}
+            onClick={onCerrarDrawer}
+            className={`mb-0.5 block rounded-control px-2.5 py-1.5 text-[13px] font-medium text-texto-secundario transition-colors duration-rapida hover:bg-superficie-hover hover:text-texto-primario ${colapsada ? "text-center" : ""}`}
+            title={s.etiqueta}
+          >
+            {colapsada ? s.etiqueta.slice(0, 1) : s.etiqueta}
+          </Link>
+        ))}
+      </nav>
+
+      {/* usuario y cerrar sesión */}
+      {usuario && (
+        <div className="border-t border-linea p-3">
+          {!colapsada && (
+            <div className="mb-1.5 truncate text-[12px] text-texto-secundario" title={usuario.email}>
+              {usuario.nombre ?? usuario.email}
+              {usuario.rol === "admin" && <span className="ml-1 text-violeta">· admin</span>}
+            </div>
+          )}
+          <Boton variante="fantasma" compacto className="w-full" onClick={() => void cerrarSesion()}>
+            {colapsada ? "⏻" : "Cerrar sesión"}
+          </Boton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------
 // Vista
 // ------------------------------------------------------------------
 
 export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | null }) {
   const [conversaciones, setConversaciones] = useState<ConversacionResumen[]>([]);
   const [conversacionId, setConversacionId] = useState<string | null>(null);
+  const [planIdConv, setPlanIdConv] = useState<string | null>(null);
   const [mensajes, setMensajes] = useState<MensajeAgente[]>([]);
   const [entrada, setEntrada] = useState("");
   const [paso, setPaso] = useState<string | null>(null);
   const [enVivo, setEnVivo] = useState<Bloque[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [mapaActivo, setMapaActivo] = useState<BloqueMapa | null>(null);
+  const [colapsada, setColapsada] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const finRef = useRef<HTMLDivElement>(null);
+  const archivoRef = useRef<HTMLInputElement>(null);
   const ocupado = paso !== null;
+  // home vacía: sin conversación abierta y sin mensajes en pantalla
+  const home = mensajes.length === 0 && !ocupado;
 
   const cargarConversaciones = useCallback(async () => {
     const supabase = createClient();
@@ -314,20 +506,25 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
     setError(null);
     setEnVivo([]);
     const supabase = createClient();
-    const { data } = await supabase
-      .from("agent_messages")
-      .select("id, rol, bloques, creditos, created_at")
-      .eq("conversacion_id", id)
-      .order("id", { ascending: true })
-      .limit(200);
+    const [{ data }, { data: conv }] = await Promise.all([
+      supabase
+        .from("agent_messages")
+        .select("id, rol, bloques, creditos, created_at")
+        .eq("conversacion_id", id)
+        .order("id", { ascending: true })
+        .limit(200),
+      supabase.from("agent_conversations").select("plan_id").eq("id", id).maybeSingle(),
+    ]);
     const lista = (data ?? []) as MensajeAgente[];
     setMensajes(lista);
+    setPlanIdConv(((conv as { plan_id: string | null } | null)?.plan_id as string | null) ?? null);
     const mapas = lista.flatMap((m) => m.bloques).filter((b): b is BloqueMapa => b.tipo === "mapa");
     setMapaActivo(mapas[mapas.length - 1] ?? null);
   }, []);
 
   const nueva = useCallback(() => {
     setConversacionId(null);
+    setPlanIdConv(null);
     setMensajes([]);
     setEnVivo([]);
     setMapaActivo(null);
@@ -339,7 +536,11 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
   }, [mensajes, enVivo, paso]);
 
   const enviar = useCallback(
-    async (texto: string, accion?: "continuar" | "cancelar") => {
+    async (
+      texto: string,
+      accion?: "continuar" | "cancelar",
+      hoja?: { puntos: PuntoHoja[]; origen_archivo: string }
+    ) => {
       const limpio = texto.trim();
       if (ocupado || (!limpio && !accion)) return;
       setError(null);
@@ -365,6 +566,7 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
             ...(conversacionId ? { conversacion_id: conversacionId } : {}),
             mensaje: limpio,
             ...(accion ? { accion } : {}),
+            ...(hoja ? hoja : {}),
           }),
         });
         if (!r.ok || !r.body) {
@@ -419,6 +621,43 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
     [ocupado, conversacionId, cargarConversaciones]
   );
 
+  /** Chip "Universo 18+ alrededor de mis puntos": carga de CSV/Excel.
+   * La hoja se parsea aquí (detección automática de columnas, la misma
+   * del Buscador) y los puntos viajan con el mensaje — entran como
+   * conjunto al estado de la conversación. */
+  const cargarHoja = useCallback(
+    async (file: File) => {
+      try {
+        const parseado = await parsearArchivo(file);
+        const puntos: PuntoHoja[] = [
+          ...parseado.origenes.map((o) => ({
+            nombre: o.nombre ?? "",
+            ...(o.direccion ? { direccion: o.direccion } : {}),
+            lat: o.lat,
+            lng: o.lng,
+          })),
+          ...parseado.direcciones.map((d) => ({
+            nombre: d.nombre ?? "",
+            direccion: d.direccion,
+          })),
+        ].slice(0, 5000);
+        if (puntos.length === 0) {
+          setError("La hoja no trae puntos: necesita lat/lng o una columna de dirección.");
+          return;
+        }
+        const conXY = puntos.filter((p) => typeof p.lat === "number").length;
+        await enviar(
+          `${SUGERENCIA_CSV} — cargué la hoja "${file.name}" con ${puntos.length} puntos (${conXY} con coordenada).`,
+          undefined,
+          { puntos, origen_archivo: file.name }
+        );
+      } catch {
+        setError("No se pudo leer la hoja. Usa un CSV o Excel con columnas de lat/lng o dirección.");
+      }
+    },
+    [enviar]
+  );
+
   const todos = useMemo(() => mensajes.flatMap((m) => m.bloques), [mensajes]);
   const mapas = useMemo(
     () => [...todos, ...enVivo].filter((b): b is BloqueMapa => b.tipo === "mapa"),
@@ -437,178 +676,265 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
   const chipsActivos = !ocupado && ultimo?.rol === "agente";
 
   return (
-    <div className="flex h-screen flex-col gap-3 overflow-hidden bg-fondo p-3">
-      <AppHeader usuario={usuario} status={ocupado ? { tipo: "busy", texto: paso ?? "" } : undefined} />
+    <div className="flex h-screen overflow-hidden bg-fondo">
+      {/* input de archivo compartido (chip de CSV) */}
+      <input
+        ref={archivoRef}
+        type="file"
+        accept=".csv,.xlsx,.xls,.tsv,.txt"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void cargarHoja(f);
+        }}
+      />
 
-      <div className="flex min-h-0 flex-1 gap-3">
-        {/* Historial */}
-        <aside className="tarjeta flex w-60 shrink-0 flex-col overflow-hidden max-md:hidden">
-          <div className="border-b border-linea p-3">
-            <Boton variante="primario" compacto className="w-full" onClick={nueva} disabled={ocupado}>
-              + Nueva consulta
-            </Boton>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            {conversaciones.length === 0 && (
-              <p className="px-2 py-3 text-[12px] text-texto-terciario">Tus consultas aparecerán aquí.</p>
-            )}
-            {conversaciones.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => !ocupado && void abrir(c.id)}
-                disabled={ocupado}
-                className={`mb-1 block w-full rounded-control px-2.5 py-2 text-left transition-colors duration-rapida ${
-                  c.id === conversacionId ? "bg-superficie-hover" : "hover:bg-superficie-hover"
-                }`}
+      {/* sidebar: fija en escritorio, drawer en móvil */}
+      <aside
+        className={`shrink-0 border-r border-linea bg-panel transition-[width] duration-200 max-md:hidden ${colapsada ? "w-14" : "w-64"}`}
+      >
+        <Sidebar
+          usuario={usuario}
+          conversaciones={conversaciones}
+          conversacionId={conversacionId}
+          ocupado={ocupado}
+          colapsada={colapsada}
+          onColapsar={() => setColapsada((v) => !v)}
+          onNueva={nueva}
+          onAbrir={(id) => void abrir(id)}
+          onCerrarDrawer={() => setDrawer(false)}
+        />
+      </aside>
+      {drawer && (
+        <div className="fixed inset-0 z-[1500] md:hidden">
+          <button
+            className="absolute inset-0 bg-fondo/70 backdrop-blur-[1px]"
+            onClick={() => setDrawer(false)}
+            aria-label="Cerrar el menú"
+          />
+          <aside className="absolute inset-y-0 left-0 w-72 border-r border-linea bg-panel shadow-xl">
+            <Sidebar
+              usuario={usuario}
+              conversaciones={conversaciones}
+              conversacionId={conversacionId}
+              ocupado={ocupado}
+              colapsada={false}
+              onColapsar={() => setDrawer(false)}
+              onNueva={nueva}
+              onAbrir={(id) => void abrir(id)}
+              onCerrarDrawer={() => setDrawer(false)}
+            />
+          </aside>
+        </div>
+      )}
+
+      {/* contenido */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-3">
+        {/* botón de menú en móvil */}
+        <button
+          onClick={() => setDrawer(true)}
+          className="fixed left-3 top-3 z-[1200] rounded-control border border-linea bg-panel px-2.5 py-1.5 font-mono text-sm text-texto-secundario shadow-sm md:hidden"
+          aria-label="Abrir el menú"
+        >
+          ☰
+        </button>
+
+        {home ? (
+          /* HOME = CONSULTA: campo grande centrado + chips de ejemplo */
+          <main className="flex min-h-0 flex-1 flex-col items-center justify-center px-5">
+            <div className="w-full max-w-2xl">
+              <h1 className="text-center text-[26px] font-bold text-texto-primario max-md:text-[22px]">
+                ¿Qué quieres saber del territorio?
+              </h1>
+              <p className="mt-2 text-center text-[14px] text-texto-secundario">
+                Pregunta por una marca, una categoría o una zona. Antes de gastar créditos te muestro el
+                estimado.
+              </p>
+              <form
+                className="mt-6"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void enviar(entrada);
+                }}
               >
-                <div className="truncate text-[13px] font-medium text-texto-primario">{c.titulo}</div>
-                <div className="text-[11px] tabular-nums text-texto-terciario">
-                  {new Date(c.updated_at).toLocaleDateString("es-MX", { day: "numeric", month: "short" })} ·{" "}
-                  {fmtCreditos(Number(c.creditos) || 0)}
-                </div>
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        {/* Chat */}
-        <main className="tarjeta flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-            <div className="mx-auto flex max-w-3xl flex-col gap-5">
-              {mensajes.length === 0 && !ocupado && (
-                <div className="py-10">
-                  <h1 className="text-[22px] font-semibold text-texto-primario">¿Qué territorio revisamos?</h1>
-                  <p className="mt-1 text-[14px] text-texto-secundario">
-                    Pregunta por una marca, una categoría o una zona. Antes de gastar créditos te muestro el
-                    estimado.
-                  </p>
-                  <div className="mt-5 flex flex-col items-start gap-2">
-                    {SUGERENCIAS.map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => void enviar(s)}
-                        className="rounded-chip border border-linea bg-panel2 px-3.5 py-2 text-left text-[13px] text-texto-primario transition-colors duration-rapida hover:border-linea2 hover:bg-superficie-hover"
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {mensajes.map((m) =>
-                m.rol === "usuario" ? (
-                  <div key={m.id} className="flex justify-end">
-                    <div className="max-w-[80%] whitespace-pre-wrap rounded-tarjeta bg-superficie-hover px-4 py-2.5 text-[14px] text-texto-primario">
-                      {m.bloques.map((b) => (b.tipo === "texto" ? b.texto : "")).join("\n")}
-                    </div>
-                  </div>
-                ) : (
-                  <div key={m.id} className="flex flex-col gap-3">
-                    {m.bloques.map((b, i) => {
-                      if (b.tipo === "texto") return <TextoAgente key={i} texto={b.texto} />;
-                      if (b.tipo === "estimado") {
-                        return (
-                          <TarjetaEstimado
-                            key={i}
-                            bloque={b}
-                            activa={b.id === estimadoActivo}
-                            onResponder={(accion) => void enviar("", accion)}
-                          />
-                        );
+                <div className="tarjeta-elevada flex items-end gap-2 p-2.5">
+                  <textarea
+                    className="max-h-44 min-h-[52px] flex-1 resize-none border-0 bg-transparent px-2 py-2 text-[15px] text-texto-primario placeholder:text-texto-terciario focus:outline-none"
+                    rows={2}
+                    value={entrada}
+                    placeholder="¿Qué quieres saber del territorio?"
+                    onChange={(e) => setEntrada(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void enviar(entrada);
                       }
-                      if (b.tipo === "mapa") {
-                        return (
-                          <TarjetaMapa
-                            key={i}
-                            bloque={b}
-                            activo={mapaActivo?.mapa_id === b.mapa_id}
-                            onVer={() => setMapaActivo(b)}
-                          />
-                        );
-                      }
-                      if (b.tipo === "archivo") return <TarjetaArchivo key={i} bloque={b} />;
-                      if (b.tipo === "chips") {
-                        return (
-                          <div key={i} className="flex flex-wrap gap-2">
-                            {b.opciones.map((o) => (
-                              <button
-                                key={o}
-                                disabled={!chipsActivos || m.id !== ultimo?.id}
-                                onClick={() => void enviar(o)}
-                                className="rounded-chip border border-linea2 px-3 py-1.5 text-[13px] font-medium text-texto-primario transition-colors duration-rapida hover:bg-superficie-hover disabled:cursor-default disabled:opacity-50"
-                              >
-                                {o}
-                              </button>
-                            ))}
-                          </div>
-                        );
-                      }
-                      return null;
-                    })}
-                    <div className="text-[11px] tabular-nums text-texto-terciario">
-                      Esta consulta costó {fmtCreditos(Number(m.creditos) || 0)}
-                    </div>
-                  </div>
-                )
-              )}
-
-              {ocupado && (
-                <div className="flex flex-col gap-3">
-                  {enVivo.map((b, i) =>
-                    b.tipo === "mapa" ? (
-                      <TarjetaMapa key={i} bloque={b} activo={mapaActivo?.mapa_id === b.mapa_id} onVer={() => setMapaActivo(b)} />
-                    ) : b.tipo === "archivo" ? (
-                      <TarjetaArchivo key={i} bloque={b} />
-                    ) : null
-                  )}
-                  <div className="flex items-center gap-2.5 text-[13px] text-texto-secundario" role="status" aria-live="polite">
-                    <span className="dot-pulso h-2 w-2 rounded-full bg-cian" />
-                    {paso}
-                  </div>
+                    }}
+                    autoFocus
+                    aria-label="Tu consulta"
+                  />
+                  <Boton variante="primario-firma" type="submit" disabled={!entrada.trim()}>
+                    Enviar
+                  </Boton>
                 </div>
-              )}
-
+              </form>
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {SUGERENCIAS.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => void enviar(s)}
+                    className="rounded-chip border border-linea bg-panel px-3.5 py-2 text-left text-[13px] text-texto-primario transition-colors duration-rapida hover:border-linea2 hover:bg-superficie-hover"
+                  >
+                    {s}
+                  </button>
+                ))}
+                <button
+                  onClick={() => archivoRef.current?.click()}
+                  className="rounded-chip border border-linea bg-panel px-3.5 py-2 text-left text-[13px] text-texto-primario transition-colors duration-rapida hover:border-linea2 hover:bg-superficie-hover"
+                  title="Carga un CSV o Excel con tus puntos (lat/lng o dirección)"
+                >
+                  {SUGERENCIA_CSV} <span className="text-texto-terciario">· CSV</span>
+                </button>
+              </div>
               {error && (
-                <div className="rounded-control border border-error/40 bg-error/10 px-3 py-2 text-[13px] text-error">
+                <div className="mt-5 rounded-control border border-error/40 bg-error/10 px-3 py-2 text-center text-[13px] text-error">
                   {error}
                 </div>
               )}
-              <div ref={finRef} />
             </div>
-          </div>
+          </main>
+        ) : (
+          <div className="flex min-h-0 flex-1 gap-3">
+            {/* Chat */}
+            <main className="tarjeta flex min-w-0 flex-1 flex-col overflow-hidden">
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+                <div className="mx-auto flex max-w-3xl flex-col gap-5">
+                  {mensajes.map((m) =>
+                    m.rol === "usuario" ? (
+                      <div key={m.id} className="flex justify-end">
+                        <div className="max-w-[80%] whitespace-pre-wrap rounded-tarjeta bg-superficie-hover px-4 py-2.5 text-[14px] text-texto-primario">
+                          {m.bloques.map((b) => (b.tipo === "texto" ? b.texto : "")).join("\n")}
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={m.id} className="flex flex-col gap-3">
+                        {m.bloques.map((b, i) => {
+                          if (b.tipo === "texto") return <TextoAgente key={i} texto={b.texto} />;
+                          if (b.tipo === "estimado") {
+                            return (
+                              <TarjetaEstimado
+                                key={i}
+                                bloque={b}
+                                activa={b.id === estimadoActivo}
+                                onResponder={(accion) => void enviar("", accion)}
+                              />
+                            );
+                          }
+                          if (b.tipo === "mapa") {
+                            return (
+                              <TarjetaMapa
+                                key={i}
+                                bloque={b}
+                                activo={mapaActivo?.mapa_id === b.mapa_id}
+                                onVer={() => setMapaActivo(b)}
+                              />
+                            );
+                          }
+                          if (b.tipo === "archivo") return <TarjetaArchivo key={i} bloque={b} />;
+                          if (b.tipo === "chips") {
+                            return (
+                              <div key={i} className="flex flex-wrap gap-2">
+                                {b.opciones.map((o) => (
+                                  <button
+                                    key={o}
+                                    disabled={!chipsActivos || m.id !== ultimo?.id}
+                                    onClick={() => void enviar(o)}
+                                    className="rounded-chip border border-linea2 px-3 py-1.5 text-[13px] font-medium text-texto-primario transition-colors duration-rapida hover:bg-superficie-hover disabled:cursor-default disabled:opacity-50"
+                                  >
+                                    {o}
+                                  </button>
+                                ))}
+                              </div>
+                            );
+                          }
+                          return null;
+                        })}
+                        <div className="text-[11px] tabular-nums text-texto-terciario">
+                          Esta consulta costó {fmtCreditos(Number(m.creditos) || 0)}
+                        </div>
+                      </div>
+                    )
+                  )}
 
-          <form
-            className="border-t border-linea px-5 py-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void enviar(entrada);
-            }}
-          >
-            <div className="mx-auto flex max-w-3xl items-end gap-2">
-              <textarea
-                className="campo max-h-40 min-h-[44px] flex-1 resize-none !text-[14px]"
-                rows={1}
-                value={entrada}
-                placeholder="Escribe tu consulta: una marca, una categoría, una zona…"
-                onChange={(e) => setEntrada(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void enviar(entrada);
-                  }
+                  {ocupado && (
+                    <div className="flex flex-col gap-3">
+                      {enVivo.map((b, i) =>
+                        b.tipo === "mapa" ? (
+                          <TarjetaMapa key={i} bloque={b} activo={mapaActivo?.mapa_id === b.mapa_id} onVer={() => setMapaActivo(b)} />
+                        ) : b.tipo === "archivo" ? (
+                          <TarjetaArchivo key={i} bloque={b} />
+                        ) : null
+                      )}
+                      <PasoEnCurso texto={paso ?? ""} />
+                    </div>
+                  )}
+
+                  {error && (
+                    <div className="rounded-control border border-error/40 bg-error/10 px-3 py-2 text-[13px] text-error">
+                      {error}
+                    </div>
+                  )}
+                  <div ref={finRef} />
+                </div>
+              </div>
+
+              <form
+                className="border-t border-linea px-5 py-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void enviar(entrada);
                 }}
-                disabled={ocupado}
-                aria-label="Tu consulta"
-              />
-              <Boton variante="primario-firma" type="submit" disabled={ocupado || !entrada.trim()}>
-                Enviar
-              </Boton>
-            </div>
-          </form>
-        </main>
+              >
+                <div className="mx-auto flex max-w-3xl items-end gap-2">
+                  {/* mientras el agente trabaja, el campo muestra el
+                      paso REAL en curso en lugar del textarea */}
+                  {ocupado ? (
+                    <div className="flex min-h-[44px] flex-1 items-center rounded-control border border-linea bg-panel2 px-3">
+                      <PasoEnCurso texto={paso ?? ""} />
+                    </div>
+                  ) : (
+                    <textarea
+                      className="campo max-h-40 min-h-[44px] flex-1 resize-none !text-[14px]"
+                      rows={1}
+                      value={entrada}
+                      placeholder="¿Qué quieres saber del territorio?"
+                      onChange={(e) => setEntrada(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          void enviar(entrada);
+                        }
+                      }}
+                      aria-label="Tu consulta"
+                    />
+                  )}
+                  <Boton variante="primario-firma" type="submit" disabled={ocupado || !entrada.trim()}>
+                    Enviar
+                  </Boton>
+                </div>
+              </form>
+            </main>
 
-        <PanelDerecho mapa={mapaActivo} mapas={mapas} archivos={archivos} onElegirMapa={setMapaActivo} />
+            <PanelDerecho
+              mapa={mapaActivo}
+              mapas={mapas}
+              archivos={archivos}
+              planId={planIdConv}
+              onElegirMapa={setMapaActivo}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
