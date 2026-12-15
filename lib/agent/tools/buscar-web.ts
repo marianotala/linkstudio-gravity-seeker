@@ -207,6 +207,124 @@ function decodificar(s: string): string {
 
 /** HTML → texto legible. Conserva el JSON-LD (los localizadores suelen
  * publicar ahí nombre/dirección/teléfono de cada sucursal). */
+
+// ---- JSON embebido con coordenadas (estado SSR) --------------------
+//
+// Muchos localizadores (Quasar/Vue, Nuxt, Next) sirven su lista como
+// estado SSR: un objeto JSON grande INLINE en el HTML (no siempre en
+// un <script id=...>), p. ej. {"Dealerships":[{...,"latitude":...}]}.
+// Se detecta por CONTENIDO, nunca por el nombre de la clave: se buscan
+// claves de coordenadas en el texto crudo y se hace brace-matching
+// (consciente de strings) hacia afuera hasta el bloque JSON parseable
+// más grande; de él se extraen SOLO los arrays de objetos con
+// coordenadas (≥ 3), compactos — no todo el estado de la página.
+
+const CLAVE_COORD = /"(latitude|longitude|latitud|longitud|lat|lng|lon)"\s*:/gi;
+const RE_LAT = /"(lat|latitude|latitud)"\s*:/i;
+const RE_LNG = /"(lng|lon|long|longitude|longitud)"\s*:/i;
+const MAX_BLOQUE_SSR = 1_500_000;
+const MAX_SALIDA_SSR = 200_000;
+
+/** Posición del cierre que balancea el `{` o `[` en `ini`, respetando
+ * strings JSON (comillas y escapes), o -1. */
+function cierreDe(s: string, ini: number): number {
+  const tope = Math.min(s.length, ini + MAX_BLOQUE_SSR);
+  let prof = 0;
+  let enCadena = false;
+  for (let i = ini; i < tope; i++) {
+    const ch = s[i];
+    if (enCadena) {
+      if (ch === "\\") i++;
+      else if (ch === '"') enCadena = false;
+      continue;
+    }
+    if (ch === '"') enCadena = true;
+    else if (ch === "{" || ch === "[") prof++;
+    else if (ch === "}" || ch === "]") {
+      prof--;
+      if (prof === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** El bloque JSON parseable MÁS GRANDE que contiene la posición dada:
+ * desde el hit se camina hacia atrás probando cada apertura `{`/`[`. */
+function bloqueJsonAlrededor(s: string, pos: number): { ini: number; fin: number; valor: unknown } | null {
+  let mejor: { ini: number; fin: number; valor: unknown } | null = null;
+  let intentos = 0;
+  for (let i = pos; i >= 0 && intentos < 80; i--) {
+    const ch = s[i];
+    if (ch !== "{" && ch !== "[") continue;
+    intentos++;
+    const fin = cierreDe(s, i);
+    if (fin === -1 || fin < pos) continue;
+    const crudo = s.slice(i, fin + 1);
+    try {
+      mejor = { ini: i, fin, valor: JSON.parse(crudo) };
+      // sigue hacia atrás: puede haber un contenedor aún mayor
+    } catch {
+      /* no era JSON desde aquí: probar la apertura anterior */
+    }
+  }
+  return mejor;
+}
+
+/** Arrays de ≥ 3 objetos cuyo JSON trae lat Y lng (en cualquier nivel
+ * del objeto: {location:{lat,lng}} también cuenta). */
+function arraysConCoordenadas(v: unknown, encontrados: unknown[]): void {
+  if (Array.isArray(v)) {
+    let conCoord = 0;
+    for (const x of v) {
+      if (x && typeof x === "object") {
+        const s = JSON.stringify(x);
+        if (RE_LAT.test(s) && RE_LNG.test(s)) conCoord++;
+      }
+    }
+    if (conCoord >= 3) {
+      encontrados.push(v);
+      return; // no bajar más: el array completo ya se llevó
+    }
+    for (const x of v) arraysConCoordenadas(x, encontrados);
+    return;
+  }
+  if (v && typeof v === "object") {
+    for (const x of Object.values(v)) arraysConCoordenadas(x, encontrados);
+  }
+}
+
+/** JSON embebido en el HTML crudo con listas de coordenadas, compacto,
+ * o "" si no hay. Exportada para pruebas. */
+export function jsonEmbebidoConCoordenadas(html: string): string {
+  const hits: number[] = [];
+  CLAVE_COORD.lastIndex = 0;
+  for (let m = CLAVE_COORD.exec(html); m && hits.length < 400; m = CLAVE_COORD.exec(html)) {
+    hits.push(m.index);
+  }
+  if (hits.length < 3) return "";
+  const piezas: string[] = [];
+  let total = 0;
+  let cubiertoHasta = -1;
+  for (const hit of hits) {
+    if (hit <= cubiertoHasta) continue;
+    const bloque = bloqueJsonAlrededor(html, hit);
+    if (!bloque) continue;
+    cubiertoHasta = bloque.fin;
+    const listas: unknown[] = [];
+    arraysConCoordenadas(bloque.valor, listas);
+    for (const lista of listas) {
+      const s = JSON.stringify(lista);
+      if (total + s.length > MAX_SALIDA_SSR) {
+        piezas.push(`${s.slice(0, Math.max(0, MAX_SALIDA_SSR - total))}…[truncado]`);
+        return piezas.join("\n");
+      }
+      piezas.push(s);
+      total += s.length;
+    }
+  }
+  return piezas.join("\n");
+}
+
 export function htmlATexto(html: string): { titulo: string; texto: string } {
   const titulo = decodificar(
     (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim()
@@ -226,7 +344,9 @@ export function htmlATexto(html: string): { titulo: string; texto: string } {
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{2,}/g, "\n")
     .trim();
-  if (jsonLd.length > 0) t += `\n\n[Datos estructurados de la página]\n${jsonLd.join("\n")}`;
+  const embebido = jsonEmbebidoConCoordenadas(html);
+  const estructurados = [...jsonLd, ...(embebido ? [embebido] : [])];
+  if (estructurados.length > 0) t += `\n\n[Datos estructurados de la página]\n${estructurados.join("\n")}`;
   return { titulo, texto: t };
 }
 
