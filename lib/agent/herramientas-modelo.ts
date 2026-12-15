@@ -144,7 +144,7 @@ export const DEFINICIONES: DefinicionHerramienta[] = [
   {
     name: "leer_pagina",
     description:
-      "Descarga una página web y guarda su texto en el servidor. Regresa un pagina_id, el título, el tamaño y una vista previa del inicio; el texto completo NO se te regresa: pásale el pagina_id a extraer_ubicaciones. Si `truncado` es true, la página sigue: vuelve a llamar con `desde` igual a los caracteres ya leídos para obtener el siguiente tramo (otro pagina_id). Sin costo de APIs.",
+      "Descarga una página web y guarda su texto en el servidor. Regresa un pagina_id, el título, el tamaño y una vista previa del inicio; el texto completo NO se te regresa: pásale el pagina_id a extraer_ubicaciones. Si `truncado` es true, la página sigue: vuelve a llamar con `desde` igual a los caracteres ya leídos para obtener el siguiente tramo (otro pagina_id). Si el localizador pinta sus datos con JavaScript, el sistema rescata solo (endpoint JSON del sitio o render en navegador) y la vista previa dice qué ruta funcionó; si aun así llega vacío, el texto trae un aviso: dilo en una línea y propón censar con validar_places por ciudad. Sin costo de APIs.",
     input_schema: {
       type: "object",
       properties: {
@@ -205,7 +205,7 @@ export const DEFINICIONES: DefinicionHerramienta[] = [
   {
     name: "validar_places",
     description:
-      "Verificación rápida y barata de una marca contra Google Places: una sola consulta sobre todo el territorio, máximo 60 resultados. Úsala cuando YA tienes la lista oficial geocodificada, para confirmar que los puntos existen y detectar cerrados antes de reconciliar. No es un censo. Guarda el resultado como conjunto.",
+      "Búsqueda de texto de una marca contra Google Places: una sola consulta sobre el territorio, sin malla, máximo 60 resultados, cuesta centavos. Dos usos: (1) cuando YA tienes la lista oficial geocodificada, para confirmar que los puntos existen y detectar cerrados antes de reconciliar; (2) como CENSO LIGERO de una marca cuando no hay localizador oficial legible — llámala una vez por ciudad (las 10 ciudades principales dan cobertura nacional de una marca con menos de 100 puntos). Guarda el resultado como conjunto.",
     input_schema: {
       type: "object",
       properties: { marca: { type: "string" }, territorio: TERRITORIO },

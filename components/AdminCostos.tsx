@@ -27,6 +27,13 @@ interface GastoAgente {
   por_herramienta: { nombre: string; llamadas: number; errores: number; hoy_mxn: number; mes_mxn: number }[];
 }
 
+/** Llaves de servidor del agente presentes (GET /api/agente/config). */
+interface ConfigAgente {
+  busqueda_web: "serper" | "brave" | null;
+  anthropic: boolean;
+  render_js: boolean;
+}
+
 interface ResumenGasto {
   hoy_mxn: number;
   mes_mxn: number;
@@ -108,6 +115,7 @@ const CAMPOS_CONFIG: { clave: keyof ConfigCostos; etiqueta: string }[] = [
 export default function AdminCostos() {
   const [gasto, setGasto] = useState<ResumenGasto | null>(null);
   const [agente, setAgente] = useState<GastoAgente | null>(null);
+  const [configAgente, setConfigAgente] = useState<ConfigAgente | null>(null);
   const [agenteAbierto, setAgenteAbierto] = useState(false);
   const [solicitudes, setSolicitudes] = useState<SolicitudConPerfil[]>([]);
   const [notas, setNotas] = useState<Record<string, string>>({});
@@ -123,6 +131,12 @@ export default function AdminCostos() {
     if (g && Object.keys(g as object).length > 0) setGasto(g as ResumenGasto);
     const { data: a } = await supabase.rpc("agente_gasto_resumen");
     if (a && typeof a === "object") setAgente(a as GastoAgente);
+    try {
+      const r = await fetch("/api/agente/config");
+      if (r.ok) setConfigAgente((await r.json()) as ConfigAgente);
+    } catch {
+      /* el aviso de configuración es informativo */
+    }
     const { data: s } = await supabase
       .from("run_requests")
       .select("*, profiles!run_requests_user_id_fkey(email, nombre)")
@@ -461,6 +475,27 @@ export default function AdminCostos() {
                 </table>
               </div>
             </div>
+
+            {configAgente && (!configAgente.anthropic || !configAgente.busqueda_web) && (
+              <div className="mt-4 rounded-lg border border-alerta/40 bg-alerta/10 px-3 py-2 text-xs text-alerta">
+                <span className="font-semibold">Agente IA · configuración faltante:</span>{" "}
+                {[
+                  !configAgente.anthropic &&
+                    "ANTHROPIC_API_KEY (el agente está apagado)",
+                  !configAgente.busqueda_web &&
+                    "la búsqueda web — agrega SERPER_API_KEY o BRAVE_SEARCH_API_KEY en las variables del servidor (Vercel)",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                {!configAgente.render_js && (
+                  <span className="text-texto-secundario">
+                    {" "}
+                    · Opcional: BROWSERLESS_API_KEY o SCRAPINGBEE_API_KEY para leer localizadores que
+                    renderizan con JavaScript.
+                  </span>
+                )}
+              </div>
+            )}
 
             {agente && (
               <div className="mt-4 rounded-lg border border-linea">

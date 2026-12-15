@@ -32,9 +32,15 @@ const PAISES = z
 
 type Resultado = { url: string; titulo: string; extracto: string };
 
+/** Token de Brave: BRAVE_SEARCH_API_KEY es el nombre documentado;
+ * BRAVE_API_KEY se acepta por compatibilidad. */
+function tokenBrave(): string | null {
+  return process.env.BRAVE_SEARCH_API_KEY || process.env.BRAVE_API_KEY || null;
+}
+
 export function proveedorBusqueda(): "serper" | "brave" | null {
   if (process.env.SERPER_API_KEY) return "serper";
-  if (process.env.BRAVE_API_KEY) return "brave";
+  if (tokenBrave()) return "brave";
   return null;
 }
 
@@ -66,7 +72,7 @@ async function buscarBrave(q: string, pais: string, n: number): Promise<Resultad
   });
   const res = await fetch(`https://api.search.brave.com/res/v1/web/search?${params}`, {
     headers: {
-      "X-Subscription-Token": process.env.BRAVE_API_KEY ?? "",
+      "X-Subscription-Token": tokenBrave() ?? "",
       Accept: "application/json",
     },
     signal: AbortSignal.timeout(12000),
@@ -111,7 +117,7 @@ export const buscarWeb = definirHerramienta({
     const proveedor = proveedorBusqueda();
     if (!proveedor) {
       throw new ErrorHerramienta(
-        "La búsqueda web no está configurada: falta SERPER_API_KEY (o BRAVE_API_KEY) en el servidor."
+        "La búsqueda web no está configurada: falta SERPER_API_KEY (o BRAVE_SEARCH_API_KEY) en las variables del servidor. Dile al usuario, en una línea, que un administrador debe configurarla."
       );
     }
     const resultados =
@@ -255,10 +261,128 @@ async function descargar(url: string): Promise<{ final: string; tipo: string; cu
   throw new ErrorHerramienta("Demasiadas redirecciones.");
 }
 
+// ---- rescate de localizadores renderizados con JavaScript ----------
+//
+// Muchos localizadores de marca pintan sus sucursales con JS: el HTML
+// estático llega casi vacío. Rescate en dos pasos, solo cuando el
+// texto útil quedó corto (< UMBRAL_TEXTO_UTIL):
+//  1. ENDPOINTS JSON: el HTML suele citar la petición XHR que trae la
+//     lista completa (/api/dealers, /distribuidores.json, wp-json…).
+//     Se extraen candidatos del mismo dominio y se prueba el primero
+//     que regrese datos con pinta de ubicaciones. Gratis.
+//  2. RENDER EN NAVEGADOR: decisión — Playwright/Chromium NO corre en
+//     una función de Vercel (el binario excede el tamaño y castiga el
+//     arranque), así que el render va por servicio externo:
+//     Browserless (BROWSERLESS_API_KEY, opcional BROWSERLESS_URL si es
+//     self-hosted) o ScrapingBee (SCRAPINGBEE_API_KEY) como respaldo.
+//     Sin servicio configurado, el texto lleva el aviso en una línea y
+//     el agente propone el plan B (endpoint JSON o Places).
+
+const UMBRAL_TEXTO_UTIL = 500;
+const MAX_JSON_PEGADO = 40_000;
+const PALABRAS_LOCALIZADOR =
+  /dealer|distribuidor|sucursal|agencia|concesionari|store|locat|branch|tienda|showroom|wp-json/i;
+const PALABRAS_DATOS =
+  /"(nombre|name|direccion|address|lat|lng|latitude|longitude|ciudad|city|estado|state|telefono|phone|cp|zip|postal)"/i;
+
+/** Urls con pinta de endpoint JSON del localizador citadas en el HTML
+ * (solo del mismo dominio registrable que la página). */
+export function candidatosJson(html: string, base: URL): string[] {
+  const urls = new Set<string>();
+  const dominio = base.hostname.replace(/^www\./, "");
+  const coincidencias = Array.from(
+    html.matchAll(/["'`](https?:\/\/[^"'`\s<>]{8,300}|\/[A-Za-z0-9_\-./]{3,200}(?:\?[^"'`\s<>]{0,100})?)["'`]/g)
+  );
+  for (const m of coincidencias) {
+    const cruda = m[1];
+    if (!/\.json(\?|$)|\/api\/|wp-json|ajax|graphql/i.test(cruda)) continue;
+    if (!PALABRAS_LOCALIZADOR.test(cruda)) continue;
+    let u: URL;
+    try {
+      u = new URL(cruda, base);
+    } catch {
+      continue;
+    }
+    if (u.protocol !== "http:" && u.protocol !== "https:") continue;
+    const host = u.hostname.replace(/^www\./, "");
+    if (host !== dominio && !host.endsWith(`.${dominio}`)) continue;
+    urls.add(u.toString());
+    if (urls.size >= 8) break;
+  }
+  return Array.from(urls);
+}
+
+/** Rutas XHR típicas de localizadores, para sondear cuando el HTML no
+ * cita ninguna. Gratis (descarga directa); un 404 se ignora. */
+const RUTAS_TIPICAS = [
+  "/api/dealers",
+  "/api/distribuidores",
+  "/api/sucursales",
+  "/dealers.json",
+  "/distribuidores.json",
+  "/wp-json",
+];
+
+/** ¿El cuerpo es JSON con pinta de lista de ubicaciones? Regresa el
+ * JSON compactado o null. */
+function jsonDeUbicaciones(cuerpo: string): string | null {
+  const recorte = cuerpo.trim();
+  if (!recorte.startsWith("{") && !recorte.startsWith("[")) return null;
+  try {
+    const s = JSON.stringify(JSON.parse(recorte));
+    if (s.length < 200 || !PALABRAS_DATOS.test(s)) return null;
+    return s.length > MAX_JSON_PEGADO ? `${s.slice(0, MAX_JSON_PEGADO)}…[truncado]` : s;
+  } catch {
+    return null;
+  }
+}
+
+function servicioRender(): "browserless" | "scrapingbee" | null {
+  if (process.env.BROWSERLESS_API_KEY || process.env.BROWSERLESS_URL) return "browserless";
+  if (process.env.SCRAPINGBEE_API_KEY) return "scrapingbee";
+  return null;
+}
+
+/** HTML ya renderizado (con JS ejecutado) vía el servicio configurado,
+ * o null si falló. La url ya pasó por validarUrlPublica. */
+async function renderizarEnNavegador(url: string): Promise<string | null> {
+  const servicio = servicioRender();
+  try {
+    if (servicio === "browserless") {
+      const base = (process.env.BROWSERLESS_URL ?? "https://production-sfo.browserless.io").replace(/\/$/, "");
+      const token = process.env.BROWSERLESS_API_KEY ?? "";
+      const res = await fetch(`${base}/content${token ? `?token=${encodeURIComponent(token)}` : ""}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, gotoOptions: { waitUntil: "networkidle2", timeout: 20000 } }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!res.ok) return null;
+      return (await res.text()).slice(0, MAX_BYTES);
+    }
+    if (servicio === "scrapingbee") {
+      const params = new URLSearchParams({
+        api_key: process.env.SCRAPINGBEE_API_KEY ?? "",
+        url,
+        render_js: "true",
+        country_code: "mx",
+      });
+      const res = await fetch(`https://app.scrapingbee.com/api/v1/?${params}`, {
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!res.ok) return null;
+      return (await res.text()).slice(0, MAX_BYTES);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export const leerPagina = definirHerramienta({
   nombre: "leer_pagina",
   descripcion:
-    "Descarga UNA página web pública y regresa su texto limpio (sin HTML, menús en bruto ni scripts), hasta 20,000 caracteres. Úsala después de buscar_web para leer el localizador de sucursales de una marca y pasarle el texto a extraer_ubicaciones. Si `truncado` es true la página traía más texto del que cabe: pide la siguiente parte con `desde`. Limitación: no ejecuta JavaScript; si un localizador carga sus sucursales dinámicamente el texto llegará casi vacío — en ese caso prueba otra url (directorio por estado, sitemap) o usa buscar_places. Sin costo.",
+    "Descarga UNA página web pública y regresa su texto limpio (sin HTML, menús en bruto ni scripts), hasta 20,000 caracteres. Úsala después de buscar_web para leer el localizador de sucursales de una marca y pasarle el texto a extraer_ubicaciones. Si `truncado` es true la página traía más texto del que cabe: pide la siguiente parte con `desde`. Si el localizador carga sus sucursales con JavaScript, esta herramienta rescata sola: busca el endpoint JSON que la página usa (la lista suele venir completa ahí) y, si hay servicio configurado, reintenta renderizando en navegador — el texto dice qué ruta funcionó. Si aun así llega vacío, el texto lo avisa en una línea: entonces propone censar con validar_places por ciudad. Sin costo.",
   entrada: z.object({
     url: z.string().trim().url().max(2000),
     desde: z.number().int().min(0).default(0).describe("Carácter desde el que continuar (paginación del texto)"),
@@ -277,9 +401,53 @@ export const leerPagina = definirHerramienta({
   },
   async run(input) {
     const { final, tipo, cuerpo } = await descargar(input.url);
-    const { titulo, texto } = /html/i.test(tipo) || /<html[\s>]/i.test(cuerpo.slice(0, 2000))
-      ? htmlATexto(cuerpo)
-      : { titulo: "", texto: cuerpo.trim() };
+    const esHtml = /html/i.test(tipo) || /<html[\s>]/i.test(cuerpo.slice(0, 2000));
+    let { titulo, texto } = esHtml ? htmlATexto(cuerpo) : { titulo: "", texto: cuerpo.trim() };
+
+    // Rescate de localizadores JS: solo en la primera página (desde=0)
+    // y solo si el texto útil quedó corto.
+    if (esHtml && input.desde === 0 && texto.length < UMBRAL_TEXTO_UTIL) {
+      // 1) endpoints JSON citados en el HTML; si no hay, rutas típicas
+      const base = new URL(final);
+      const candidatos = candidatosJson(cuerpo, base);
+      const aProbar =
+        candidatos.length > 0
+          ? candidatos.slice(0, 3)
+          : RUTAS_TIPICAS.map((r) => new URL(r, base.origin).toString());
+      for (const c of aProbar) {
+        try {
+          const r = await descargar(c);
+          const json = jsonDeUbicaciones(r.cuerpo);
+          if (json) {
+            texto += `\n\n[Endpoint JSON del localizador: ${c}]\n${json}`;
+            break;
+          }
+        } catch {
+          /* 404 o no-JSON: se prueba el siguiente */
+        }
+      }
+      // 2) render en navegador (la página pinta sus datos con JS)
+      if (texto.length < UMBRAL_TEXTO_UTIL) {
+        if (servicioRender()) {
+          const html = await renderizarEnNavegador(final);
+          if (html) {
+            const rendido = htmlATexto(html);
+            if (rendido.texto.length > texto.length) {
+              titulo = rendido.titulo || titulo;
+              texto = `[Página renderizada en navegador (${servicioRender()}): el HTML estático venía vacío]\n${rendido.texto}`;
+            }
+          }
+        }
+        if (texto.length < UMBRAL_TEXTO_UTIL) {
+          texto += `\n\n[Aviso del sistema: la página parece renderizar sus datos con JavaScript y ${
+            servicioRender()
+              ? "el render en navegador tampoco trajo contenido"
+              : "el render en navegador no está configurado (falta BROWSERLESS_API_KEY o SCRAPINGBEE_API_KEY)"
+          }. Di al usuario en una línea que la página no se pudo leer, y propón censar la marca con validar_places por ciudad.]`;
+        }
+      }
+    }
+
     const parte = texto.slice(input.desde, input.desde + LIMITE_TEXTO_PAGINA);
     return {
       fuente: `Página web: ${new URL(final).hostname}`,
