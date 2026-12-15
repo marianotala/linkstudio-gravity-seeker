@@ -8,6 +8,7 @@
 // usan las tarifas por defecto de lib/costos.ts.
 
 import { COSTOS_DEFAULT } from "@/lib/costos";
+import { ubicacionesDeEstructurados } from "@/lib/agent/estructurados";
 import type { DepsHerramientas, ResultadoBase } from "@/lib/agent/herramientas-modelo";
 
 type Obj = Record<string, unknown>;
@@ -122,7 +123,65 @@ const PAGINA_LUMBRE = [
   "© Cafés Lumbre",
 ].join("\n");
 
-const PAGINAS: Record<string, { titulo: string; texto: string }> = {
+// ------------------------------------------------------------------
+// Fixture 2b: localizador con datos estructurados (estado SSR), como
+// el real de geelymexico.com — 91 distribuidores en 32 estados, con
+// latitude/longitude/salesPhone/email/website/gMapsLink DE LA FUENTE.
+// ------------------------------------------------------------------
+
+const ESTADOS_MX = [
+  "Aguascalientes", "Baja California", "Baja California Sur", "Campeche", "Chiapas", "Chihuahua",
+  "Ciudad de México", "Coahuila", "Colima", "Durango", "Estado de México", "Guanajuato", "Guerrero",
+  "Hidalgo", "Jalisco", "Michoacán", "Morelos", "Nayarit", "Nuevo León", "Oaxaca", "Puebla",
+  "Querétaro", "Quintana Roo", "San Luis Potosí", "Sinaloa", "Sonora", "Tabasco", "Tamaulipas",
+  "Tlaxcala", "Veracruz", "Yucatán", "Zacatecas",
+];
+
+/** 91 distribuidores agrupados por estado, en la forma real del SSR. */
+const GRUPOS_SSR = (() => {
+  let id = 90;
+  let n = 0;
+  return ESTADOS_MX.map((estado, e) => ({
+    name: estado,
+    items: Array.from({ length: e < 27 ? 3 : 2 }, (_, z) => {
+      id++;
+      n++;
+      return {
+        id,
+        name: `Geely ${estado} ${ZONAS[z] ?? "Oriente"}`,
+        address: `${CALLES[n % CALLES.length]} ${900 + n * 23}, Col. ${ZONAS[z] ?? "Oriente"}`,
+        zipCode: String(20000 + e * 310 + z),
+        latitude: Math.round((17.5 + ((e * 7 + z * 3) % 28) * 0.5) * 1e6) / 1e6,
+        longitude: Math.round((-116.5 + ((e * 11 + z * 5) % 48) * 0.6) * 1e6) / 1e6,
+        salesPhone: `55 4000 ${String(2000 + n)}`,
+        email: `ventas.${estado.toLowerCase().replace(/[^a-z]/g, "")}${z + 1}@geely.simulado`,
+        website: "https://www.geelymexico.com",
+        gMapsLink: `https://maps.google.com/?cid=sim${id}`,
+      };
+    }),
+  }));
+})();
+
+/** 91 en 32 estados (27 × 3 + 5 × 2 = 91): el recuento que el agente
+ * debe reportar. */
+export const SSR_TOTAL = GRUPOS_SSR.reduce((s, g) => s + g.items.length, 0);
+export const SSR_ESTADOS = GRUPOS_SSR.length;
+
+const DATOS_SSR = JSON.stringify(GRUPOS_SSR);
+
+const TEXTO_SSR = [
+  "Distribuidores Geely en México | Encuentra tu concesionario",
+  "Inicio · Autos a gasolina · Autos eléctricos · Distribuidores · Contacto",
+  "Encuentra tu distribuidor Geely más cercano. Selecciona tu estado para ver agencias, teléfonos y horarios.",
+  "Agendar una prueba de manejo · Cotiza tu Geely",
+].join("\n");
+
+const PAGINAS: Record<string, { titulo: string; texto: string; datos_estructurados?: string }> = {
+  "geelymexico.com": {
+    titulo: "Distribuidores Geely en México | Encuentra tu concesionario",
+    texto: TEXTO_SSR,
+    datos_estructurados: DATOS_SSR,
+  },
   "geely.com.mx": { titulo: "Distribuidores | Geely México", texto: PAGINA_GEELY },
   "cafeslumbre.mx": { titulo: "Sucursales | Cafés Lumbre", texto: PAGINA_LUMBRE },
 };
@@ -181,6 +240,9 @@ function usdDe(nombre: string, input: Obj): { usd: number; detalle: string } {
     case "buscar_web":
       return { usd: c.usd_busqueda_web_por_mil / 1000, detalle: "1 consulta de búsqueda web (simulada)." };
     case "extraer_ubicaciones": {
+      if (input.datos_estructurados) {
+        return { usd: 0, detalle: "Conversión determinista de datos estructurados (simulada): sin costo." };
+      }
       const tokens = Math.ceil(String(input.texto ?? "").length / 3.5);
       return { usd: (tokens * 0.1 + tokens * 0.6 * 0.5) / 1e6, detalle: "Extracción (simulada)." };
     }
@@ -243,7 +305,7 @@ export function crearSimulador(): Pick<DepsHerramientas, "ejecutar" | "estimar">
         const q = norm(input.consulta);
         const resultados = q.includes("geely")
           ? [
-              { url: "https://www.geely.com.mx/distribuidores", titulo: "Distribuidores | Geely México", extracto: "Encuentra tu distribuidor autorizado Geely más cercano." },
+              { url: "https://www.geelymexico.com/autos-gasolina/distribuidores", titulo: "Distribuidores Geely en México | Encuentra tu concesionario", extracto: "Encuentra tu distribuidor Geely más cercano: agencias, teléfonos y horarios por estado." },
               { url: "https://www.autoblog-ficticio.mx/geely-llega-a-mexico", titulo: "Geely amplía su red en México", extracto: "La marca suma agencias en el país…" },
             ]
           : q.includes("lumbre")
@@ -263,12 +325,40 @@ export function crearSimulador(): Pick<DepsHerramientas, "ejecutar" | "estimar">
             url: input.url,
             titulo: p.titulo,
             texto,
+            datos_estructurados: desde === 0 ? (p.datos_estructurados ?? "") : "",
             caracteres_totales: p.texto.length,
             truncado: desde + texto.length < p.texto.length,
           },
         };
       }
       case "extraer_ubicaciones": {
+        // Camino determinista: con datos estructurados usa el MISMO
+        // conversor que producción (lib/agent/estructurados), $0.
+        if (input.datos_estructurados) {
+          const ubicaciones = ubicacionesDeEstructurados(String(input.datos_estructurados)).map((u) => ({
+            nombre: u.nombre,
+            direccion: u.direccion ?? "",
+            ciudad: u.ciudad ?? "",
+            estado: u.estado ?? "",
+            telefono: u.telefono,
+            lat: u.lat,
+            lng: u.lng,
+            email: u.email,
+            website: u.website,
+            gmaps_link: u.gmaps_link,
+          }));
+          return {
+            usd: 0,
+            salida: {
+              ...base("Localizador oficial (datos estructurados, simulado)", 0),
+              marca: input.marca,
+              ubicaciones,
+              total: ubicaciones.length,
+              con_coordenadas: ubicaciones.length,
+              incompleto: false,
+            },
+          };
+        }
         const ubicaciones = String(input.texto ?? "")
           .split("\n")
           .map((l) => l.split("|").map((x) => x.trim()))
@@ -282,7 +372,7 @@ export function crearSimulador(): Pick<DepsHerramientas, "ejecutar" | "estimar">
           }));
         return {
           usd,
-          salida: { ...base("Extracción (simulada)"), marca: input.marca, ubicaciones, total: ubicaciones.length, incompleto: false },
+          salida: { ...base("Extracción (simulada)"), marca: input.marca, ubicaciones, total: ubicaciones.length, con_coordenadas: 0, incompleto: false },
         };
       }
       case "geocodificar": {

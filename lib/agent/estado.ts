@@ -20,6 +20,10 @@ export interface Fila {
   estatus: string | null;
   /** Observación del sistema ("no geocodificó", "sin validar"…). */
   nota: string | null;
+  /** Columnas extra del localizador oficial (cuando las publica). */
+  email?: string | null;
+  website?: string | null;
+  gmaps_link?: string | null;
 }
 
 export interface Conjunto {
@@ -46,6 +50,9 @@ export interface Pagina {
   url: string;
   titulo: string;
   texto: string;
+  /** JSON embebido del localizador (listas con coordenadas), tal como
+   * lo regresó leer_pagina. Vacío o ausente = la página no traía. */
+  datos_estructurados?: string;
   caracteres_totales: number;
   truncado: boolean;
 }
@@ -106,6 +113,9 @@ export function filaVacia(nombre: string): Fila {
     categoria: null,
     estatus: null,
     nota: null,
+    email: null,
+    website: null,
+    gmaps_link: null,
   };
 }
 
@@ -163,7 +173,9 @@ export function resumenDeEstado(e: EstadoConversacion): string {
   if (paginas.length > 0) {
     lineas.push("Páginas leídas:");
     for (const p of paginas) {
-      lineas.push(`- ${p.id} · ${p.url.slice(0, 160)} · ${p.texto.length} caracteres`);
+      lineas.push(
+        `- ${p.id} · ${p.url.slice(0, 160)} · ${p.texto.length} caracteres${p.datos_estructurados ? " · CON datos estructurados (lista con coordenadas de la fuente)" : ""}`
+      );
     }
   }
   if (e.pendiente) {

@@ -25,6 +25,7 @@ import {
   type EstadoConversacion,
   type Fila,
 } from "./estado";
+import { ubicacionesDeEstructurados } from "./estructurados";
 import type { Bloque } from "./tipos";
 import { envolverDatosExternos } from "./tools/datos-externos";
 import type { Estimacion } from "./tools/contrato";
@@ -144,7 +145,7 @@ export const DEFINICIONES: DefinicionHerramienta[] = [
   {
     name: "leer_pagina",
     description:
-      "Descarga una página web y guarda su texto en el servidor. Regresa un pagina_id, el título, el tamaño y una vista previa del inicio; el texto completo NO se te regresa: pásale el pagina_id a extraer_ubicaciones. Si `truncado` es true, la página sigue: vuelve a llamar con `desde` igual a los caracteres ya leídos para obtener el siguiente tramo (otro pagina_id). Si el localizador pinta sus datos con JavaScript, el sistema rescata solo (endpoint JSON del sitio o render en navegador) y la vista previa dice qué ruta funcionó; si aun así llega vacío, el texto trae un aviso: dilo en una línea y propón censar con validar_places por ciudad. Sin costo de APIs.",
+      "Descarga una página web y guarda su texto en el servidor. Regresa un pagina_id, el título, el tamaño y una vista previa del inicio; el texto completo NO se te regresa: pásale el pagina_id a extraer_ubicaciones. Si la página publica su lista como datos estructurados (el JSON embebido de un localizador), el resultado trae `datos_estructurados` con cuántos registros con coordenadas se encontraron: en ese caso pasa el pagina_id a extraer_ubicaciones de una vez (las coordenadas vienen de la fuente y NO hay que geocodificar) y no leas más tramos. Si `truncado` es true, la página sigue: vuelve a llamar con `desde` igual a los caracteres ya leídos para obtener el siguiente tramo (otro pagina_id). Si el localizador pinta sus datos con JavaScript, el sistema rescata solo (endpoint JSON del sitio o render en navegador) y la vista previa dice qué ruta funcionó; si aun así llega vacío, el texto trae un aviso: dilo en una línea y propón censar con validar_places por ciudad. Sin costo de APIs.",
     input_schema: {
       type: "object",
       properties: {
@@ -158,7 +159,7 @@ export const DEFINICIONES: DefinicionHerramienta[] = [
   {
     name: "extraer_ubicaciones",
     description:
-      "Convierte el texto de una o varias páginas leídas en una lista estructurada de ubicaciones (nombre, dirección, ciudad, estado, teléfono) y la guarda como conjunto. Regresa conjunto_id, total y una muestra. Nunca produce coordenadas: para eso sigue geocodificar. Si regresa 0 ubicaciones, la página no era el localizador o carga sus datos por otra vía: busca otra página. Cuesta centavos.",
+      "Convierte una o varias páginas leídas en una lista estructurada de ubicaciones y la guarda como conjunto. Regresa conjunto_id, total, cuántas traen coordenada y una muestra. Si la página traía datos estructurados (lo dice leer_pagina), la lista sale completa DE LA FUENTE: con coordenadas, teléfono, email, website y liga de Maps, gratis y sin geocodificar — cuando `con_coordenadas` sea igual al total, NO llames geocodificar. Si solo hay texto, un modelo extrae nombre/dirección/ciudad/estado/teléfono SIN coordenadas y hay que geocodificar después (cuesta centavos). Si regresa 0 ubicaciones, la página no era el localizador: busca otra página.",
     input_schema: {
       type: "object",
       properties: {
@@ -420,19 +421,34 @@ function planDe(nombre: string, input: Obj, c: CtxDespacho): Plan {
     case "extraer_ubicaciones": {
       const ids = Array.isArray(input.paginas) ? input.paginas.map(txt) : [];
       if (ids.length === 0) throw new ErrorModelo("Manda al menos un pagina_id en `paginas`.");
-      const textos = ids.map((id) => {
+      const paginas = ids.map((id) => {
         const p = c.estado.paginas[id];
         if (!p) {
           throw new ErrorModelo(
             `No existe la página "${id}". Páginas vigentes: ${Object.keys(c.estado.paginas).join(", ") || "ninguna"}.`
           );
         }
-        return p.texto;
+        return p;
       });
+      // Camino determinista: si alguna página trae los datos
+      // estructurados del localizador, se usan esos (coordenadas de la
+      // fuente, $0, sin modelo) en lugar del texto.
+      const estructurados = paginas
+        .map((p) => p.datos_estructurados ?? "")
+        .filter(Boolean)
+        .join("\n")
+        .slice(0, 600000);
       return {
         etiqueta: `Extraer las ubicaciones de ${txt(input.marca)}`,
         paso: `Extrayendo las ubicaciones de ${txt(input.marca)}…`,
-        llamadas: [{ nombre, input: { texto: textos.join("\n\n").slice(0, 60000), marca: txt(input.marca) } }],
+        llamadas: [
+          {
+            nombre,
+            input: estructurados
+              ? { datos_estructurados: estructurados, marca: txt(input.marca) }
+              : { texto: paginas.map((p) => p.texto).join("\n\n").slice(0, 60000), marca: txt(input.marca) },
+          },
+        ],
       };
     }
     case "geocodificar": {
@@ -552,10 +568,15 @@ function integrar(nombre: string, input: Obj, salidas: Obj[], c: CtxDespacho, cr
       return ok({ consulta: s.consulta, resultados: s.resultados }, nombre, creditos);
     case "leer_pagina": {
       const texto = txt(s.texto);
+      const datos = typeof s.datos_estructurados === "string" ? s.datos_estructurados : "";
+      // El conteo es determinista y solo informativo: el JSON completo
+      // se queda en el servidor, el modelo nunca lo recibe.
+      const registros = datos ? ubicacionesDeEstructurados(datos).length : 0;
       const p = guardarPagina(c.estado, {
         url: txt(s.url),
         titulo: txt(s.titulo).slice(0, 200),
         texto,
+        ...(datos && registros > 0 ? { datos_estructurados: datos } : {}),
         caracteres_totales: nn(s.caracteres_totales) ?? texto.length,
         truncado: s.truncado === true,
       });
@@ -569,6 +590,14 @@ function integrar(nombre: string, input: Obj, salidas: Obj[], c: CtxDespacho, cr
           caracteres_totales: p.caracteres_totales,
           truncado: p.truncado,
           ...(p.truncado ? { siguiente_desde: desde + texto.length } : {}),
+          ...(registros > 0
+            ? {
+                datos_estructurados: {
+                  registros_con_coordenadas: registros,
+                  nota: "La página publica su lista con coordenadas. Pasa este pagina_id a extraer_ubicaciones: la lista saldrá completa de la fuente, gratis, y NO necesitas geocodificar ni leer más tramos.",
+                },
+              }
+            : {}),
           vista_previa: texto.slice(0, 2500),
         },
         nombre,
@@ -583,20 +612,39 @@ function integrar(nombre: string, input: Obj, salidas: Obj[], c: CtxDespacho, cr
         ciudad: sn(u.ciudad),
         estado: sn(u.estado),
         telefono: sn(u.telefono),
+        // coordenadas y columnas extra SOLO del camino determinista
+        // (datos estructurados del localizador): el modelo de
+        // extracción no tiene dónde escribirlas.
+        lat: nn(u.lat),
+        lng: nn(u.lng),
+        email: sn(u.email),
+        website: sn(u.website),
+        gmaps_link: sn(u.gmaps_link),
       }));
       if (filas.length === 0) {
         return ok({ total: 0, aviso: "La página no traía ubicaciones. Busca otra página del localizador." }, nombre, creditos);
       }
+      const conXY = filas.filter(conCoordenada).length;
+      const deFuente = conXY > 0;
       const cj = guardarConjunto(c.estado, {
-        tipo: "ubicaciones",
-        descripcion: `Lista oficial de ${txt(input.marca)} (localizador web)`,
-        origen: nombre,
+        tipo: deFuente ? "puntos" : "ubicaciones",
+        descripcion: deFuente
+          ? `Lista oficial de ${txt(input.marca)} (localizador web, coordenadas de la fuente)`
+          : `Lista oficial de ${txt(input.marca)} (localizador web)`,
+        origen: deFuente ? "localizador_oficial" : nombre,
         filas,
       });
       return ok(
         {
           conjunto_id: cj.id,
           total: filas.length,
+          con_coordenadas: conXY,
+          ...(deFuente
+            ? {
+                fuente: "localizador_oficial",
+                nota: "Las coordenadas (y teléfono/email/website/liga de Maps) vienen de la fuente: NO llames geocodificar para este conjunto.",
+              }
+            : {}),
           incompleto: s.incompleto === true,
           por_estado: resumenPor(filas, (f) => f.estado),
           muestra: muestraDe(filas),
@@ -1010,6 +1058,10 @@ async function exportar(input: Obj, c: CtxDespacho): Promise<ResultadoDespacho> 
         municipio: f.municipio ?? f.ciudad,
         entidad: f.entidad ?? f.estado,
         categoria: f.categoria,
+        telefono: f.telefono?.slice(0, 80) ?? null,
+        email: f.email?.slice(0, 200) ?? null,
+        website: f.website?.slice(0, 400) ?? null,
+        gmaps_link: f.gmaps_link?.slice(0, 500) ?? null,
       })),
       ...(cj.universo ? { universo: cj.universo, criterio_universo: cj.criterio_universo?.slice(0, 300), radio_m: cj.radio_m } : {}),
       ...(sinXY.length

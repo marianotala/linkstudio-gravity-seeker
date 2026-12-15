@@ -22,6 +22,9 @@ import {
   SalidaBase,
 } from "./contrato";
 import { configDe } from "./costos";
+import { jsonEmbebidoConCoordenadas } from "../estructurados";
+
+export { jsonEmbebidoConCoordenadas };
 
 const PAISES = z
   .string()
@@ -206,124 +209,12 @@ function decodificar(s: string): string {
 }
 
 /** HTML → texto legible. Conserva el JSON-LD (los localizadores suelen
- * publicar ahí nombre/dirección/teléfono de cada sucursal). */
-
-// ---- JSON embebido con coordenadas (estado SSR) --------------------
-//
-// Muchos localizadores (Quasar/Vue, Nuxt, Next) sirven su lista como
-// estado SSR: un objeto JSON grande INLINE en el HTML (no siempre en
-// un <script id=...>), p. ej. {"Dealerships":[{...,"latitude":...}]}.
-// Se detecta por CONTENIDO, nunca por el nombre de la clave: se buscan
-// claves de coordenadas en el texto crudo y se hace brace-matching
-// (consciente de strings) hacia afuera hasta el bloque JSON parseable
-// más grande; de él se extraen SOLO los arrays de objetos con
-// coordenadas (≥ 3), compactos — no todo el estado de la página.
-
-const CLAVE_COORD = /"(latitude|longitude|latitud|longitud|lat|lng|lon)"\s*:/gi;
-const RE_LAT = /"(lat|latitude|latitud)"\s*:/i;
-const RE_LNG = /"(lng|lon|long|longitude|longitud)"\s*:/i;
-const MAX_BLOQUE_SSR = 1_500_000;
-const MAX_SALIDA_SSR = 200_000;
-
-/** Posición del cierre que balancea el `{` o `[` en `ini`, respetando
- * strings JSON (comillas y escapes), o -1. */
-function cierreDe(s: string, ini: number): number {
-  const tope = Math.min(s.length, ini + MAX_BLOQUE_SSR);
-  let prof = 0;
-  let enCadena = false;
-  for (let i = ini; i < tope; i++) {
-    const ch = s[i];
-    if (enCadena) {
-      if (ch === "\\") i++;
-      else if (ch === '"') enCadena = false;
-      continue;
-    }
-    if (ch === '"') enCadena = true;
-    else if (ch === "{" || ch === "[") prof++;
-    else if (ch === "}" || ch === "]") {
-      prof--;
-      if (prof === 0) return i;
-    }
-  }
-  return -1;
-}
-
-/** El bloque JSON parseable MÁS GRANDE que contiene la posición dada:
- * desde el hit se camina hacia atrás probando cada apertura `{`/`[`. */
-function bloqueJsonAlrededor(s: string, pos: number): { ini: number; fin: number; valor: unknown } | null {
-  let mejor: { ini: number; fin: number; valor: unknown } | null = null;
-  let intentos = 0;
-  for (let i = pos; i >= 0 && intentos < 80; i--) {
-    const ch = s[i];
-    if (ch !== "{" && ch !== "[") continue;
-    intentos++;
-    const fin = cierreDe(s, i);
-    if (fin === -1 || fin < pos) continue;
-    const crudo = s.slice(i, fin + 1);
-    try {
-      mejor = { ini: i, fin, valor: JSON.parse(crudo) };
-      // sigue hacia atrás: puede haber un contenedor aún mayor
-    } catch {
-      /* no era JSON desde aquí: probar la apertura anterior */
-    }
-  }
-  return mejor;
-}
-
-/** Arrays de ≥ 3 objetos cuyo JSON trae lat Y lng (en cualquier nivel
- * del objeto: {location:{lat,lng}} también cuenta). */
-function arraysConCoordenadas(v: unknown, encontrados: unknown[]): void {
-  if (Array.isArray(v)) {
-    let conCoord = 0;
-    for (const x of v) {
-      if (x && typeof x === "object") {
-        const s = JSON.stringify(x);
-        if (RE_LAT.test(s) && RE_LNG.test(s)) conCoord++;
-      }
-    }
-    if (conCoord >= 3) {
-      encontrados.push(v);
-      return; // no bajar más: el array completo ya se llevó
-    }
-    for (const x of v) arraysConCoordenadas(x, encontrados);
-    return;
-  }
-  if (v && typeof v === "object") {
-    for (const x of Object.values(v)) arraysConCoordenadas(x, encontrados);
-  }
-}
-
-/** JSON embebido en el HTML crudo con listas de coordenadas, compacto,
- * o "" si no hay. Exportada para pruebas. */
-export function jsonEmbebidoConCoordenadas(html: string): string {
-  const hits: number[] = [];
-  CLAVE_COORD.lastIndex = 0;
-  for (let m = CLAVE_COORD.exec(html); m && hits.length < 400; m = CLAVE_COORD.exec(html)) {
-    hits.push(m.index);
-  }
-  if (hits.length < 3) return "";
-  const piezas: string[] = [];
-  let total = 0;
-  let cubiertoHasta = -1;
-  for (const hit of hits) {
-    if (hit <= cubiertoHasta) continue;
-    const bloque = bloqueJsonAlrededor(html, hit);
-    if (!bloque) continue;
-    cubiertoHasta = bloque.fin;
-    const listas: unknown[] = [];
-    arraysConCoordenadas(bloque.valor, listas);
-    for (const lista of listas) {
-      const s = JSON.stringify(lista);
-      if (total + s.length > MAX_SALIDA_SSR) {
-        piezas.push(`${s.slice(0, Math.max(0, MAX_SALIDA_SSR - total))}…[truncado]`);
-        return piezas.join("\n");
-      }
-      piezas.push(s);
-      total += s.length;
-    }
-  }
-  return piezas.join("\n");
-}
+ * publicar ahí nombre/dirección/teléfono de cada sucursal). El JSON
+ * embebido con coordenadas (estado SSR) NO va aquí: se extrae del HTML
+ * crudo con jsonEmbebidoConCoordenadas (lib/agent/estructurados) y
+ * sale en el campo `datos_estructurados`, de primera clase — nunca
+ * pegado al texto, para que no se parta en chunks ni pase por un
+ * modelo de extracción. */
 
 export function htmlATexto(html: string): { titulo: string; texto: string } {
   const titulo = decodificar(
@@ -344,9 +235,7 @@ export function htmlATexto(html: string): { titulo: string; texto: string } {
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{2,}/g, "\n")
     .trim();
-  const embebido = jsonEmbebidoConCoordenadas(html);
-  const estructurados = [...jsonLd, ...(embebido ? [embebido] : [])];
-  if (estructurados.length > 0) t += `\n\n[Datos estructurados de la página]\n${estructurados.join("\n")}`;
+  if (jsonLd.length > 0) t += `\n\n[Datos estructurados de la página]\n${jsonLd.join("\n")}`;
   return { titulo, texto: t };
 }
 
@@ -502,7 +391,7 @@ async function renderizarEnNavegador(url: string): Promise<string | null> {
 export const leerPagina = definirHerramienta({
   nombre: "leer_pagina",
   descripcion:
-    "Descarga UNA página web pública y regresa su texto limpio (sin HTML, menús en bruto ni scripts), hasta 20,000 caracteres. Úsala después de buscar_web para leer el localizador de sucursales de una marca y pasarle el texto a extraer_ubicaciones. Si `truncado` es true la página traía más texto del que cabe: pide la siguiente parte con `desde`. Si el localizador carga sus sucursales con JavaScript, esta herramienta rescata sola: busca el endpoint JSON que la página usa (la lista suele venir completa ahí) y, si hay servicio configurado, reintenta renderizando en navegador — el texto dice qué ruta funcionó. Si aun así llega vacío, el texto lo avisa en una línea: entonces propone censar con validar_places por ciudad. Sin costo.",
+    "Descarga UNA página web pública y regresa su texto limpio (sin HTML, menús en bruto ni scripts), hasta 20,000 caracteres. Úsala después de buscar_web para leer el localizador de sucursales de una marca y pasarle el resultado a extraer_ubicaciones. ANTES de convertir a texto, recorre el HTML crudo buscando el JSON embebido del localizador (estado SSR con arrays de ubicaciones con latitude/longitude) y lo regresa completo en `datos_estructurados`: cuando viene, las coordenadas son de la fuente y extraer_ubicaciones las usa sin modelo y sin geocodificar. Si `truncado` es true la página traía más texto del que cabe: pide la siguiente parte con `desde`. Si el localizador carga sus sucursales con JavaScript, esta herramienta rescata sola: busca el endpoint JSON que la página usa y, si hay servicio configurado, reintenta renderizando en navegador — el texto dice qué ruta funcionó. Si aun así llega vacío, el texto lo avisa en una línea: entonces propone censar con validar_places por ciudad. Sin costo.",
   entrada: z.object({
     url: z.string().trim().url().max(2000),
     desde: z.number().int().min(0).default(0).describe("Carácter desde el que continuar (paginación del texto)"),
@@ -512,6 +401,9 @@ export const leerPagina = definirHerramienta({
     url: z.string(),
     titulo: z.string(),
     texto: z.string(),
+    /** JSON embebido del localizador (listas con coordenadas, una por
+     * línea), completo y SIN paginar; "" si la página no trae. */
+    datos_estructurados: z.string(),
     caracteres_totales: z.number(),
     truncado: z.boolean(),
   }),
@@ -522,11 +414,15 @@ export const leerPagina = definirHerramienta({
   async run(input) {
     const { final, tipo, cuerpo } = await descargar(input.url);
     const esHtml = /html/i.test(tipo) || /<html[\s>]/i.test(cuerpo.slice(0, 2000));
+    // JSON embebido del localizador: se busca en el HTML CRUDO, antes
+    // de convertir a texto y antes de cualquier paginación.
+    let datosEstructurados = esHtml ? jsonEmbebidoConCoordenadas(cuerpo) : "";
     let { titulo, texto } = esHtml ? htmlATexto(cuerpo) : { titulo: "", texto: cuerpo.trim() };
 
-    // Rescate de localizadores JS: solo en la primera página (desde=0)
-    // y solo si el texto útil quedó corto.
-    if (esHtml && input.desde === 0 && texto.length < UMBRAL_TEXTO_UTIL) {
+    // Rescate de localizadores JS: solo en la primera página (desde=0),
+    // solo si el texto útil quedó corto y no hay datos estructurados
+    // (con ellos la página ya entregó su lista completa).
+    if (esHtml && input.desde === 0 && !datosEstructurados && texto.length < UMBRAL_TEXTO_UTIL) {
       // 1) endpoints JSON citados en el HTML; si no hay, rutas típicas
       const base = new URL(final);
       const candidatos = candidatosJson(cuerpo, base);
@@ -552,13 +448,14 @@ export const leerPagina = definirHerramienta({
           const html = await renderizarEnNavegador(final);
           if (html) {
             const rendido = htmlATexto(html);
+            datosEstructurados = jsonEmbebidoConCoordenadas(html);
             if (rendido.texto.length > texto.length) {
               titulo = rendido.titulo || titulo;
               texto = `[Página renderizada en navegador (${servicioRender()}): el HTML estático venía vacío]\n${rendido.texto}`;
             }
           }
         }
-        if (texto.length < UMBRAL_TEXTO_UTIL) {
+        if (!datosEstructurados && texto.length < UMBRAL_TEXTO_UTIL) {
           texto += `\n\n[Aviso del sistema: la página parece renderizar sus datos con JavaScript y ${
             servicioRender()
               ? "el render en navegador tampoco trajo contenido"
@@ -575,6 +472,9 @@ export const leerPagina = definirHerramienta({
       url: final,
       titulo,
       texto: parte,
+      // completo en la primera página; los tramos siguientes ("desde")
+      // no lo repiten: ya quedó guardado con la primera.
+      datos_estructurados: input.desde === 0 ? datosEstructurados : "",
       caracteres_totales: texto.length,
       truncado: input.desde + LIMITE_TEXTO_PAGINA < texto.length,
     };

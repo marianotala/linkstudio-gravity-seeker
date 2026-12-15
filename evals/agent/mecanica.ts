@@ -6,8 +6,11 @@
 //
 // Uso: npm run agent:mecanica
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { estadoVacio, conCoordenada } from "@/lib/agent/estado";
+import { jsonEmbebidoConCoordenadas, ubicacionesDeEstructurados } from "@/lib/agent/estructurados";
 import { MODELOS } from "@/lib/agent/modelos";
 import { correrTurno, MAX_ITERACIONES, type DepsAgente, type TurnoHistorial } from "@/lib/agent/run";
 import { textoDeBloques } from "@/lib/agent/tipos";
@@ -126,6 +129,60 @@ async function censoDeMarca() {
   exigir(usd < 1, "costo total < US$1", `US$${usd.toFixed(3)} (modelos con uso ficticio)`);
 }
 
+async function localizadorOficial() {
+  console.log("\nLocalizador con datos estructurados (coordenadas de la fuente, sin geocodificar)");
+  const estado = estadoVacio();
+  const c = clienteGuionizado([
+    { usa: [["leer_pagina", { url: "https://www.geelymexico.com/autos-gasolina/distribuidores" }]] },
+    { usa: [["extraer_ubicaciones", { paginas: ["p1"], marca: "Geely" }]] },
+    { usa: [["exportar", { formato: "excel", conjunto_id: "c2", titulo: "Distribuidores Geely México", termino: "Geely", alcance: "México" }]] },
+    { dice: "91 distribuidores en 32 estados, con coordenadas del localizador oficial.\n\n¿Censo el universo alrededor?\n[[chip: ¿Censo el universo 18+ alrededor?]]" },
+  ]);
+  const d = depsCon(c);
+  const r = await correrTurno({ mensaje: "Distribuidores Geely en México con coordenadas", estado, historial: [], deps: d, emitir: () => {} });
+  const recibido = JSON.stringify(c.recibido.map((p) => p.messages));
+  exigir(recibido.includes("registros_con_coordenadas"), "leer_pagina avisa al modelo que hay datos estructurados");
+  const cj = estado.conjuntos.c2;
+  exigir(cj?.filas.length === 91, "extrae 91 renglones a un conjunto", `${cj?.filas.length}`);
+  exigir(cj?.filas.filter(conCoordenada).length === 91, "los 91 con coordenada DE LA FUENTE", `${cj?.filas.filter(conCoordenada).length}`);
+  exigir(cj?.origen === "localizador_oficial" && cj?.tipo === "puntos", "conjunto marcado fuente=localizador_oficial", `${cj?.origen} · ${cj?.tipo}`);
+  const estados = new Set(cj?.filas.map((f) => f.estado).filter(Boolean));
+  exigir(estados.size === 32, "cubre 32 estados", `${estados.size}`);
+  const f0 = cj?.filas[0];
+  exigir(Boolean(f0?.telefono && f0?.email && f0?.website && f0?.gmaps_link), "conserva teléfono, email, website y liga de Maps");
+  const extraccion = d.sim.llamadas.find((l) => l.nombre === "extraer_ubicaciones");
+  exigir(
+    Boolean(extraccion && (extraccion.input as { datos_estructurados?: string }).datos_estructurados) && extraccion?.creditos === 0,
+    "la extracción usa los datos estructurados y cuesta 0 créditos",
+    `${extraccion?.creditos} créditos`
+  );
+  exigir(!d.sim.llamadas.some((l) => l.nombre === "geocodificar"), "NO geocodifica (0 créditos de geocoding)");
+  exigir(r.confirmaciones === 0, "no pide ninguna confirmación de costo", `${r.confirmaciones}`);
+  exigir(r.bloques.some((b) => b.tipo === "archivo" && b.formato === "excel"), "entrega Excel");
+  exigir(
+    !/"lat"\s*:/.test(recibido) && !/\\"lat\\"/.test(recibido) && !/\\"latitude\\"/.test(recibido),
+    "ninguna coordenada pasa por el modelo"
+  );
+}
+
+function fixtureGeely() {
+  console.log("\nFixture real de geelymexico.com (extracción sin red)");
+  const html = readFileSync(path.join(process.cwd(), "evals", "agent", "fixtures", "geely-distribuidores.html"), "utf8");
+  const datos = jsonEmbebidoConCoordenadas(html);
+  exigir(datos.length > 0, "encuentra el JSON embebido en el HTML crudo", `${datos.length.toLocaleString("es-MX")} caracteres`);
+  const ubicaciones = ubicacionesDeEstructurados(datos);
+  exigir(ubicaciones.length === 91, "extrae 91 distribuidores", `${ubicaciones.length}`);
+  const estados = new Set(ubicaciones.map((u) => u.estado).filter(Boolean));
+  exigir(estados.size === 32, "en 32 estados", `${estados.size}`);
+  exigir(
+    ubicaciones.every((u) => Number.isFinite(u.lat) && Number.isFinite(u.lng) && Math.abs(u.lat) <= 90),
+    "todas con coordenadas de la fuente"
+  );
+  const conTel = ubicaciones.filter((u) => u.telefono).length;
+  const conMaps = ubicaciones.filter((u) => u.gmaps_link).length;
+  exigir(conTel >= 80 && conMaps >= 80, "conserva teléfono y liga de Maps", `${conTel} con teléfono, ${conMaps} con liga`);
+}
+
 async function categoria() {
   console.log("\nCenso de categoría (Mérida) y cancelación");
   const estado = estadoVacio();
@@ -170,6 +227,8 @@ async function limites() {
 
 async function main() {
   await censoDeMarca();
+  await localizadorOficial();
+  fixtureGeely();
   await categoria();
   await limites();
   console.log(fallas === 0 ? "\nMecánica: todo ok." : `\nMecánica: ${fallas} falla(s).`);

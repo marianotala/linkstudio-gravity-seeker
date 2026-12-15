@@ -4,49 +4,39 @@
   "casos": [
     {
       "id": "geely-excel",
-      "descripcion": "Prueba de aceptación 1: censo de marca por localizador oficial, con Excel.",
+      "descripcion": "Prueba de aceptación 1: censo de marca por localizador oficial CON datos estructurados — 91 distribuidores en 32 estados, coordenadas de la fuente, 0 créditos de geocoding.",
       "turnos": [
         "Quiero todos los distribuidores Geely en México con coordenadas en un Excel"
       ],
-      "auto_confirmar": 3,
+      "auto_confirmar": 1,
       "esperado": {
-        "respuesta": "Consulta caché, lee el localizador oficial, extrae la lista (48 renglones), avisa cuántas agencias encontró y cuánto cuesta geocodificarlas, espera confirmación, geocodifica, valida contra Places, reporta descartes (1 duplicado, 1 cerrado) y la que quedó sin coordenada o sin validar, entrega mapa + Excel y pregunta si revisa competencia cercana.",
+        "respuesta": "Consulta caché, encuentra el localizador oficial (geelymexico.com), lee la página — que trae los datos estructurados con coordenadas de la fuente — extrae los 91 distribuidores en 32 estados SIN geocodificar y sin pedir confirmación de costo, entrega mapa + Excel (con teléfono y liga de Maps) y pregunta el siguiente paso (p. ej. censar el universo alrededor).",
         "ruta": "tarea",
         "herramientas_en_orden": [
           "consultar_cache",
           "buscar_web",
           "leer_pagina",
           "extraer_ubicaciones",
-          "geocodificar",
-          "reconciliar",
           "exportar"
         ],
-        "herramientas_incluye": [
-          "validar_places",
-          "render_mapa"
-        ],
         "herramientas_excluye": [
+          "geocodificar",
           "buscar_places"
         ],
-        "confirmaciones_min": 1,
-        "confirmaciones_max": 2,
+        "confirmaciones_max": 0,
         "bloques_incluye": [
-          "estimado",
-          "mapa",
-          "archivo",
-          "chips"
+          "archivo"
         ],
         "texto_incluye": [
-          "48|47|46",
-          "duplicad",
-          "cerrad",
+          "91",
+          "32",
           "\\?"
         ],
         "texto_excluye": [
           "location intelligence",
           "-?\\d{1,3}\\.\\d{4,}\\s*,\\s*-?\\d{1,3}\\.\\d{4,}"
         ],
-        "costo_max_usd": 1
+        "costo_max_usd": 0.5
       }
     },
     {

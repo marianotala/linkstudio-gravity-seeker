@@ -24,6 +24,12 @@ const PuntoExport = z.object({
   entidad: z.string().max(160).nullable().optional(),
   categoria: z.string().max(160).nullable().optional(),
   capa: z.string().max(80).nullable().optional(),
+  /** Columnas del localizador oficial (cuando las publica): van en la
+   * hoja "Directorio" del Excel. */
+  telefono: z.string().max(80).nullable().optional(),
+  email: z.string().max(200).nullable().optional(),
+  website: z.string().max(400).nullable().optional(),
+  gmaps_link: z.string().max(500).nullable().optional(),
 });
 
 const DatosSchema = z.object({
@@ -141,6 +147,24 @@ export const exportar = definirHerramienta({
           : null,
         datos.radio_m || undefined
       );
+      // Directorio: teléfono, email, website y liga de Maps por punto
+      // (del localizador oficial). La liga se completa con lat/lng
+      // cuando la fuente no la publicó.
+      if (datos.puntos.some((p) => p.telefono || p.email || p.website || p.gmaps_link)) {
+        const hoja = XLSX.utils.aoa_to_sheet([
+          ["Nombre", "Dirección", "Teléfono", "Email", "Website", "Google Maps"],
+          ...datos.puntos.map((p) => [
+            p.nombre,
+            p.direccion ?? "",
+            p.telefono ?? "",
+            p.email ?? "",
+            p.website ?? "",
+            p.gmaps_link ?? `https://www.google.com/maps?q=${p.lat},${p.lng}`,
+          ]),
+        ]);
+        hoja["!cols"] = [{ wch: 36 }, { wch: 44 }, { wch: 16 }, { wch: 28 }, { wch: 32 }, { wch: 44 }];
+        XLSX.utils.book_append_sheet(wb, hoja, "Directorio");
+      }
       if (datos.sin_coordenada?.length) {
         const hoja = XLSX.utils.aoa_to_sheet([
           ["Nombre", "Dirección", "Ciudad", "Estado", "Motivo"],
