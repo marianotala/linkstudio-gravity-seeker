@@ -1,7 +1,7 @@
 # Seeker — Plataforma de Point of Interest Intelligence
 
 ## Contexto de negocio
-Seeker es un producto de Gravity (Link Studio), agencia de programmatic advertising y drive-to-store en México/LATAM. Lo usan vendedores y account managers para: (1) encontrar puntos de interés alrededor de PDVs de clientes, (2) explorar categorías de negocio por ciudad/zona, y (3) exportar coordenadas y geocercas poligonales (GeoJSON) para cargar en DSPs (Simpli.fi, Eskimi, DV360).
+Seeker es un producto de GRAVITI (antes Gravity / Link Studio), agencia de programmatic advertising y drive-to-store en México/LATAM. Lo usan vendedores y account managers para: (1) encontrar puntos de interés alrededor de PDVs de clientes, (2) explorar categorías de negocio por ciudad/zona, y (3) exportar coordenadas y geocercas poligonales (GeoJSON) para cargar en DSPs (Simpli.fi, Eskimi, DV360).
 
 ## Referencia funcional
 El archivo gravity-seeker.html en la raíz es la versión 1 funcionando. TODA su funcionalidad debe existir en la plataforma: modos de búsqueda (por orígenes / por zona), carga de Excel/CSV con detección automática de columnas (lat/lng, direccion, nombre y variantes), geocodificación batch en paralelo, 20 categorías + búsqueda "solo por nombre" con filtro estricto normalizado sin acentos, exclusiones de marcas tipo tags, mapa Leaflet oscuro con radios, tabla de resultados colapsable con clic-para-zoom, y los 4 exports (CSV, GeoJSON puntos, GeoJSON geocercas por POI con radio y vértices configurables, GeoJSON radios de origen).
@@ -12,11 +12,13 @@ El archivo gravity-seeker.html en la raíz es la versión 1 funcionando. TODA su
 - Supabase para auth email+password y Postgres (fase 2).
 - Mapa: Google Maps JS con Map ID (lib/gmaps.ts, import dinámico ssr:false). Capas pesadas (AGEBs, geocercas, inventario OOH) con deck.gl (GoogleMapsOverlay), nunca el Data layer; puntos con AdvancedMarkerElement + markerclusterer. La key del mapa es una key de NAVEGADOR restringida por dominio (NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY) — la única excepción a la regla anterior. Leaflet quedó eliminado: si Google no carga, el mapa muestra un aviso (components/MapaEstado.tsx). Los mapas de los PDFs usan Static Maps vía /api/mapa-estatico (key de servidor).
 
-## Identidad visual (Gravity)
-- Fondo #0a0a0c, paneles #101014 / #16161c, líneas #26262e.
-- Cian #2fb9e8 (señal/orígenes), magenta #f4368a (POIs/exclusiones), violeta #9d5cf0 (zonas).
-- Fuentes: Manrope 800 (display), DM Mono (datos/labels), Inter (cuerpo).
-- El isotipo SVG de ondas está en el header de gravity-seeker.html: extráelo como componente GravityMark.
+## Identidad visual (GRAVITI)
+- Fuente de verdad: el Brandbook en /brand/ (GRAVITI_Brandbook.pdf) y los SVG maestros de la firma. Tema OSCURO único; los tokens viven en app/globals.css (:root) y Tailwind los mapea en tailwind.config.ts — ningún color hardcodeado fuera de ahí.
+- Fondo #111111 (Negro GRAVITI), superficies #1A1A1F / #232329, bordes 1px #2E2E36, texto #F7F5EF (blanco cálido) / #A5A3A0.
+- Morado #9966F2 = acciones, enlaces, foco y énfasis. Magenta #F52D87 = marcadores de PDV, alertas y pulsos. Azul claro #27B5E2 = destino/competencia y remates. Degradado magenta→morado→azul solo en líneas finas de acento y barra de progreso, nunca como fondo de bloques grandes.
+- Montserrat única: 400 cuerpo, 500 titulares, 600 acciones/cifras/énfasis (nada arriba de 600). Datos en etiquetas tipo "ZONA 01 / PERIODO 30 DÍAS" con .font-mono (tabular-nums).
+- Logos en components/GravitiMark.tsx (símbolo y firma, SVG maestro inline — nunca estirar, girar ni separar símbolo del nombre; mínimos 180 px firma / 24 px símbolo). El tagline "Conectamos intención con visitas." puede ir en el login, nunca pegado a la firma.
+- Los PDFs mantienen fondo blanco cálido para impresión (firma de color sobre claro, brandbook p.9) — no forzar oscuro en documentos.
 - Textos de UI en español mexicano, tono directo.
 
 ## Convenciones

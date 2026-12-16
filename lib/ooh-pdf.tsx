@@ -1,5 +1,5 @@
 // Export plan (PDF) del cruce OOH — variante Geo-PDOOH del template
-// Gravity: mismo sistema de diseño del pitch deck (plan-pdf.tsx presta
+// GRAVITI: mismo sistema de diseño del pitch deck (plan-pdf.tsx presta
 // tokens y componentes), con resumen del plan de pantallas, mapa con
 // líneas pantalla→PDV, tabla del cruce, PDVs sin cobertura (el dato
 // accionable), universos si se calcularon y la táctica Geo-PDOOH
@@ -150,14 +150,14 @@ function OohDocumento({ d }: { d: PlanOohDatos }) {
   };
 
   return (
-    <Document title={titulo} author="Gravity · Link Studio" creator="Seeker">
+    <Document title={titulo} author="GRAVITI" creator="Seeker">
       <Page size={[ANCHO_PAG, altura]} style={{ backgroundColor: FONDO, padding: MARGEN }}>
         {/* ---------- encabezado ---------- */}
         <Neon height={150} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Firma height={26} />
           <Text style={{ fontFamily: "Montserrat", fontSize: 8, letterSpacing: 0.8, color: GRIS }}>
-            powered by linkstudio
+            point of interest intelligence
           </Text>
         </View>
 
@@ -362,7 +362,7 @@ function OohDocumento({ d }: { d: PlanOohDatos }) {
           ))}
         </View>
         <Text style={{ fontFamily: "Montserrat", fontSize: 10, color: TINTA, marginTop: 2 }}>
-          El equipo de Gravity arma el plan de medios sobre este territorio.
+          El equipo de GRAVITI arma el plan de medios sobre este territorio.
         </Text>
 
         {/* ---------- cierre comercial ---------- */}
@@ -436,7 +436,7 @@ function OohDocumento({ d }: { d: PlanOohDatos }) {
   );
 }
 
-/** Nombre de archivo: Gravity_PlanOOH_[título]_[fecha].pdf */
+/** Nombre de archivo: GRAVITI_PlanOOH_[título]_[fecha].pdf */
 export function nombreArchivoPlanOoh(titulo: string, fecha: Date): string {
   const limpio =
     titulo
@@ -446,7 +446,7 @@ export function nombreArchivoPlanOoh(titulo: string, fecha: Date): string {
       .replace(/^_+|_+$/g, "")
       .slice(0, 60) || "plan_ooh";
   const f = fecha.toISOString().slice(0, 10);
-  return `Gravity_PlanOOH_${limpio}_${f}.pdf`;
+  return `GRAVITI_PlanOOH_${limpio}_${f}.pdf`;
 }
 
 /** Genera el PDF del plan OOH. `baseFuentes` solo se usa en pruebas Node. */

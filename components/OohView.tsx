@@ -700,7 +700,7 @@ export default function OohView({
       const alcance = `${pdvs.length.toLocaleString("es-MX")} PDVs · ${crucesPlan.length.toLocaleString("es-MX")} pantallas`;
       const fecha = new Date();
       const fuentes = [
-        `Inventario de pantallas OOH/DOOH de Gravity (${pantallas.length.toLocaleString("es-MX")} pantallas)`,
+        `Inventario de pantallas OOH/DOOH de GRAVITI (${pantallas.length.toLocaleString("es-MX")} pantallas)`,
         "PDVs del cliente (carga propia)",
         ...(universos?.disponible
           ? ["Censo de Población y Vivienda 2020, INEGI — demografía por AGEB urbana"]
@@ -1249,7 +1249,7 @@ export default function OohView({
                 aria-pressed={verInventario}
                 className={`absolute bottom-3 left-3 z-[800] rounded-full border px-2.5 py-1 text-[10px] font-semibold shadow transition-colors ${
                   verInventario
-                    ? "border-texto-primario bg-texto-primario text-white"
+                    ? "border-violeta bg-violeta text-white"
                     : "border-linea bg-panel/95 text-texto-secundario hover:bg-superficie-hover"
                 }`}
               >

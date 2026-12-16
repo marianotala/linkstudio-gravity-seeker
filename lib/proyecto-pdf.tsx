@@ -620,14 +620,14 @@ function ProyectoDocumento({ d }: { d: PlanProyectoDatos }) {
   });
 
   return (
-    <Document title={titulo} author="Gravity · Link Studio" creator="Seeker">
+    <Document title={titulo} author="GRAVITI" creator="Seeker">
       <Page size={[ANCHO_PAG, altura]} style={{ backgroundColor: FONDO, padding: MARGEN }}>
         {/* ---------- 1 · portada ---------- */}
         <Neon height={150} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Firma height={26} />
           <Text style={{ fontFamily: "Montserrat", fontSize: 8, letterSpacing: 0.8, color: GRIS }}>
-            powered by linkstudio
+            point of interest intelligence
           </Text>
         </View>
 
@@ -1284,7 +1284,7 @@ function ProyectoDocumento({ d }: { d: PlanProyectoDatos }) {
           </Text>
         ))}
         <Text style={{ fontFamily: "Montserrat", fontSize: 10, color: TINTA, marginTop: 6 }}>
-          El equipo de Gravity arma el plan de medios sobre este territorio.
+          El equipo de GRAVITI arma el plan de medios sobre este territorio.
         </Text>
 
         {/* ---------- 7 · cierre comercial ---------- */}
@@ -1360,7 +1360,7 @@ function ProyectoDocumento({ d }: { d: PlanProyectoDatos }) {
   );
 }
 
-/** Nombre de archivo: Gravity_Plan_[Cliente]_[titulo]_[fecha].pdf */
+/** Nombre de archivo: GRAVITI_Plan_[Cliente]_[titulo]_[fecha].pdf */
 export function nombreArchivoPlanProyecto(
   cliente: string,
   titulo: string,
@@ -1376,7 +1376,7 @@ export function nombreArchivoPlanProyecto(
   const c = limpiar(cliente, 30) || "Cliente";
   const t = limpiar(titulo, 40);
   const f = fecha.toISOString().slice(0, 10);
-  return `Gravity_Plan_${c}${t ? `_${t}` : ""}_${f}.pdf`;
+  return `GRAVITI_Plan_${c}${t ? `_${t}` : ""}_${f}.pdf`;
 }
 
 /**

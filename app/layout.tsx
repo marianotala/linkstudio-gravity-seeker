@@ -2,20 +2,19 @@ import type { Metadata } from "next";
 import { Montserrat } from "next/font/google";
 import "./globals.css";
 
-// TIPOGRAFÍA ÚNICA: Montserrat para TODO (títulos 700, etiquetas 600,
-// cuerpo 400, cifras 600 con tabular-nums). Un solo token --font-sans
-// del que cuelga toda la app; las columnas numéricas alinean con
-// font-variant-numeric: tabular-nums (Montserrat es proporcional).
+// TIPOGRAFÍA ÚNICA: Montserrat para TODO (brandbook GRAVITI p.7:
+// cuerpo 400, titulares 500, acciones/cifras/énfasis 600). Un solo
+// token --font-sans del que cuelga toda la app; las columnas numéricas
+// alinean con font-variant-numeric: tabular-nums.
 const montserrat = Montserrat({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600"],
   variable: "--font-sans",
 });
 
 export const metadata: Metadata = {
-  title: "Seeker — Gravity",
-  description:
-    "Seeker — point of interest intelligence · powered by Link Studio",
+  title: "Seeker — GRAVITI",
+  description: "Seeker — point of interest intelligence · GRAVITI",
 };
 
 export default function RootLayout({

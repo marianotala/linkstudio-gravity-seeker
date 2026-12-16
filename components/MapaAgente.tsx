@@ -48,7 +48,7 @@ export function LienzoMapaAgente({
       nombre,
       color: COLORES[i % COLORES.length],
       radioM,
-      ...(universo ? { radioRelleno: 0.15 } : {}),
+      ...(universo ? { radioRelleno: 0.15, colorRadio: "#9966f2" } : {}),
       puntos: puntos.map((p) => ({
         lat: p.lat,
         lng: p.lng,

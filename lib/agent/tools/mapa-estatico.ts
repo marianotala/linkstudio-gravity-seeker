@@ -14,16 +14,20 @@ const ANCHO = 640;
 const ALTO = 400;
 /** Límite real de Static Maps: 16,384 caracteres. Margen abajo. */
 const MAX_URL = 15500;
-const MAGENTA = "f4368a";
+const MAGENTA = "f52d87"; // marcadores de PDV
+const MORADO = "9966f2"; // radios (relleno 15%)
 
-/** Estilo claro equivalente cuando no hay Map ID (el mismo de
+/** Estilo oscuro GRAVITI cuando no hay Map ID (el mismo de
  * /api/mapa-estatico). */
 const ESTILO_SIN_MAP_ID = [
   "feature:poi|visibility:off",
   "feature:transit|visibility:off",
   "feature:road|element:labels.icon|visibility:off",
-  "element:geometry|saturation:-35",
-  "feature:water|element:geometry|saturation:-20|lightness:10",
+  "element:geometry|color:0x141418",
+  "feature:water|element:geometry|color:0x0e0e12",
+  "feature:road|element:geometry|color:0x2a2a32",
+  "element:labels.text.fill|color:0x8a8a94",
+  "element:labels.text.stroke|color:0x141418",
 ];
 
 /** Codificación de polilíneas de Google (Encoded Polyline Algorithm). */
@@ -127,7 +131,7 @@ export async function imagenMapaEstaticoAgente(
         const anillo = circlePolygon(p, radioM, 18).map(
           ([lng, lat]) => [lat, lng] as [number, number]
         );
-        const path = `color:0x${MAGENTA}66|weight:1|fillcolor:0x${MAGENTA}26|enc:${codificarPolilinea(anillo)}`;
+        const path = `color:0x${MORADO}66|weight:1|fillcolor:0x${MORADO}26|enc:${codificarPolilinea(anillo)}`;
         const prueba = new URLSearchParams(params);
         prueba.append("path", path);
         if ((base + prueba.toString()).length > MAX_URL) break;

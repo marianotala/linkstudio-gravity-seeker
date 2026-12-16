@@ -1,4 +1,4 @@
-// Catálogo de tácticas Gravity (nombres y descriptores OFICIALES del
+// Catálogo de tácticas GRAVITI (nombres y descriptores OFICIALES del
 // pitch deck — no reescribir). Vive fuera de plan-pdf.tsx para que la
 // UI de Seeker (selector de tácticas del Export plan) pueda importarlo
 // sin arrastrar @react-pdf/renderer al bundle principal.

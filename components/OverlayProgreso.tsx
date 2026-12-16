@@ -76,7 +76,7 @@ export default function OverlayProgreso({
                 aria-hidden
               >
                 <defs>
-                  <linearGradient id="anillo-gravity" x1="0" y1="0" x2="1" y2="0">
+                  <linearGradient id="anillo-graviti" x1="0" y1="0" x2="1" y2="0">
                     <stop offset="0%" stopColor="#f52d87" />
                     <stop offset="50%" stopColor="#9966f2" />
                     <stop offset="100%" stopColor="#27b5e2" />
@@ -95,7 +95,7 @@ export default function OverlayProgreso({
                   cy="66"
                   r={RADIO}
                   fill="none"
-                  stroke="url(#anillo-gravity)"
+                  stroke="url(#anillo-graviti)"
                   strokeWidth="7"
                   strokeLinecap="round"
                   strokeDasharray={CIRCUNFERENCIA}

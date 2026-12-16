@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 254 225" role="img" aria-label="GRAVITI">
+  <defs>
+    <linearGradient id="g-izq" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="123" y2="0">
+      <stop offset="0" stop-color="#F52D87" />
+      <stop offset="1" stop-color="#9966F2" />
+    </linearGradient>
+    <linearGradient id="g-der" gradientUnits="userSpaceOnUse" x1="131" y1="0" x2="254" y2="0">
+      <stop offset="0" stop-color="#9966F2" />
+      <stop offset="1" stop-color="#27B5E2" />
+    </linearGradient>
+  </defs>
+  <path fill="url(#g-izq)" d="M 0 0 C 72 0 123 50 123 112.5 C 123 175 72 225 0 225 C 32 201 55 157 55 112.5 C 55 68 32 24 0 0 Z" />
+  <path fill="url(#g-der)" d="M 254 0 C 182 0 131 50 131 112.5 C 131 175 182 225 254 225 C 222 201 199 157 199 112.5 C 199 68 222 24 254 0 Z" />
+</svg>

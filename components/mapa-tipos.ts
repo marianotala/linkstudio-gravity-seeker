@@ -67,6 +67,9 @@ export interface CapaProyecto {
   /** Opacidad del relleno de los radios (default 0.05; el mapa del
    * agente con universo usa 0.15). */
   radioRelleno?: number;
+  /** Color de los radios cuando difiere del color de la capa (marcadores
+   * magenta con radios morado, brandbook GRAVITI). */
+  colorRadio?: string;
   /** Puntos borrados en revisión: gris con tache. */
   borrados?: PuntoCapa[];
   /** Pantallas OOH: markers CUADRADOS (iconografía de pantallas). */

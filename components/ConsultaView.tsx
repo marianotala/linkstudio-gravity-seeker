@@ -12,8 +12,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import GravityMark, { GravityFirma } from "./GravityMark";
+import GloboVivo from "./GloboVivo";
+import GravitiMark, { GravitiFirma } from "./GravitiMark";
 import { LienzoMapaAgente } from "./MapaAgente";
+import TramaAbstracta from "./TramaAbstracta";
 import UniversoConsulta from "./UniversoConsulta";
 import { Boton } from "./ui";
 import { ContenidoMapaSchema, type ContenidoMapa } from "@/lib/agent/mapa";
@@ -40,6 +42,13 @@ const SUGERENCIAS = [
   "Competencia de cafeterías a 1 km de los Starbucks de Polanco",
 ] as const;
 const SUGERENCIA_CSV = "Universo 18+ alrededor de mis puntos";
+
+/** Nombre de pila para el saludo: primer nombre del perfil (viene del
+ * given_name de Google vía profiles.nombre) o el prefijo del correo. */
+function nombrePila(u: PerfilUsuario | null): string {
+  const base = u?.nombre?.trim().split(/\s+/)[0] || u?.email?.split("@")[0] || "";
+  return base ? base[0].toUpperCase() + base.slice(1) : "";
+}
 
 /** Puntos de una hoja cargada que viajan con el mensaje. */
 interface PuntoHoja {
@@ -387,10 +396,10 @@ function Sidebar({
       {/* logo + colapsar */}
       <div className={`flex items-center border-b border-linea px-3 py-3 ${colapsada ? "justify-center" : "justify-between"}`}>
         {colapsada ? (
-          <GravityMark size={24} />
+          <GravitiMark size={24} />
         ) : (
           <Link href="/" onClick={onCerrarDrawer} aria-label="Seeker — inicio">
-            <GravityFirma height={20} />
+            <GravitiFirma height={31} />
           </Link>
         )}
         <button
@@ -418,6 +427,16 @@ function Sidebar({
           {colapsada ? "+" : "+ Nueva consulta"}
         </Boton>
       </div>
+
+      {/* saludo, arriba del historial */}
+      {!colapsada && usuario && (
+        <div className="px-3 pb-2 text-[13px] font-medium text-texto-primario">
+          Hola, {nombrePila(usuario)}
+          {usuario.rol === "admin" && (
+            <span className="font-normal text-texto-terciario"> · admin</span>
+          )}
+        </div>
+      )}
 
       {/* historial de conversaciones */}
       {!colapsada && (
@@ -502,8 +521,26 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
   const finRef = useRef<HTMLDivElement>(null);
   const archivoRef = useRef<HTMLInputElement>(null);
   const ocupado = paso !== null;
-  // home vacía: sin conversación abierta y sin mensajes en pantalla
-  const home = mensajes.length === 0 && !ocupado;
+  // GLOBO EN VIVO: la home es pantalla completa sin sidebar hasta que
+  // llega la PRIMERA respuesta del agente. Mientras "piensa" (mensaje
+  // del usuario enviado, sin respuesta aún) el globo acelera; con la
+  // respuesta se desvanece (400 ms) y entra la conversación.
+  const sinRespuesta = !mensajes.some((m) => m.rol === "agente");
+  const [globoMontado, setGloboMontado] = useState(true);
+  const [globoSaliendo, setGloboSaliendo] = useState(false);
+  useEffect(() => {
+    if (sinRespuesta) {
+      setGloboMontado(true);
+      setGloboSaliendo(false);
+      return;
+    }
+    setGloboSaliendo(true);
+    const t = setTimeout(() => {
+      setGloboMontado(false);
+      setGloboSaliendo(false);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [sinRespuesta]);
 
   const cargarConversaciones = useCallback(async () => {
     const supabase = createClient();
@@ -713,24 +750,27 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
         }}
       />
 
-      {/* sidebar: fija en escritorio, drawer en móvil */}
-      <aside
-        className={`shrink-0 border-r border-linea bg-panel transition-[width] duration-200 max-md:hidden ${colapsada ? "w-14" : "w-64"}`}
-      >
-        <Sidebar
-          usuario={usuario}
-          conversaciones={conversaciones}
-          conversacionId={conversacionId}
-          ocupado={ocupado}
-          colapsada={colapsada}
-          onColapsar={() => setColapsada((v) => !v)}
-          onNueva={nueva}
-          onAbrir={(id) => void abrir(id)}
-          onCerrarDrawer={() => setDrawer(false)}
-        />
-      </aside>
+      {/* sidebar: fija en escritorio (solo con conversación), drawer
+          en móvil y desde la home del globo */}
+      {!sinRespuesta && (
+        <aside
+          className={`shrink-0 border-r border-linea bg-panel transition-[width] duration-200 max-md:hidden ${colapsada ? "w-14" : "w-64"}`}
+        >
+          <Sidebar
+            usuario={usuario}
+            conversaciones={conversaciones}
+            conversacionId={conversacionId}
+            ocupado={ocupado}
+            colapsada={colapsada}
+            onColapsar={() => setColapsada((v) => !v)}
+            onNueva={nueva}
+            onAbrir={(id) => void abrir(id)}
+            onCerrarDrawer={() => setDrawer(false)}
+          />
+        </aside>
+      )}
       {drawer && (
-        <div className="fixed inset-0 z-[1500] md:hidden">
+        <div className="fixed inset-0 z-[1500]">
           <button
             className="absolute inset-0 bg-fondo/70 backdrop-blur-[1px]"
             onClick={() => setDrawer(false)}
@@ -752,82 +792,19 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
         </div>
       )}
 
-      {/* contenido */}
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-3">
-        {/* botón de menú en móvil */}
-        <button
-          onClick={() => setDrawer(true)}
-          className="fixed left-3 top-3 z-[1200] rounded-control border border-linea bg-panel px-2.5 py-1.5 font-mono text-sm text-texto-secundario shadow-sm md:hidden"
-          aria-label="Abrir el menú"
-        >
-          ☰
-        </button>
+      {/* contenido: la conversación. Se monta con la primera respuesta
+          (el globo se desvanece encima, 400 ms). */}
+      {!sinRespuesta && (
+        <div className="flex min-w-0 flex-1 flex-col gap-3 p-3">
+          {/* botón de menú en móvil */}
+          <button
+            onClick={() => setDrawer(true)}
+            className="fixed left-3 top-3 z-[1200] rounded-control border border-linea bg-panel px-2.5 py-1.5 font-mono text-sm text-texto-secundario shadow-sm md:hidden"
+            aria-label="Abrir el menú"
+          >
+            ☰
+          </button>
 
-        {home ? (
-          /* HOME = CONSULTA: campo grande centrado + chips de ejemplo */
-          <main className="flex min-h-0 flex-1 flex-col items-center justify-center px-5">
-            <div className="w-full max-w-2xl">
-              <h1 className="text-center text-[26px] font-bold text-texto-primario max-md:text-[22px]">
-                ¿Qué quieres saber del territorio?
-              </h1>
-              <p className="mt-2 text-center text-[14px] text-texto-secundario">
-                Pregunta por una marca, una categoría o una zona. Antes de gastar créditos te muestro el
-                estimado.
-              </p>
-              <form
-                className="mt-6"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void enviar(entrada);
-                }}
-              >
-                <div className="tarjeta-elevada flex items-end gap-2 p-2.5">
-                  <textarea
-                    className="max-h-44 min-h-[52px] flex-1 resize-none border-0 bg-transparent px-2 py-2 text-[15px] text-texto-primario placeholder:text-texto-terciario focus:outline-none"
-                    rows={2}
-                    value={entrada}
-                    placeholder="¿Qué quieres saber del territorio?"
-                    onChange={(e) => setEntrada(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        void enviar(entrada);
-                      }
-                    }}
-                    autoFocus
-                    aria-label="Tu consulta"
-                  />
-                  <Boton variante="primario-firma" type="submit" disabled={!entrada.trim()}>
-                    Enviar
-                  </Boton>
-                </div>
-              </form>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {SUGERENCIAS.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => void enviar(s)}
-                    className="rounded-chip border border-linea bg-panel px-3.5 py-2 text-left text-[13px] text-texto-primario transition-colors duration-rapida hover:border-linea2 hover:bg-superficie-hover"
-                  >
-                    {s}
-                  </button>
-                ))}
-                <button
-                  onClick={() => archivoRef.current?.click()}
-                  className="rounded-chip border border-linea bg-panel px-3.5 py-2 text-left text-[13px] text-texto-primario transition-colors duration-rapida hover:border-linea2 hover:bg-superficie-hover"
-                  title="Carga un CSV o Excel con tus puntos (lat/lng o dirección)"
-                >
-                  {SUGERENCIA_CSV} <span className="text-texto-terciario">· CSV</span>
-                </button>
-              </div>
-              {error && (
-                <div className="mt-5 rounded-control border border-error/40 bg-error/10 px-3 py-2 text-center text-[13px] text-error">
-                  {error}
-                </div>
-              )}
-            </div>
-          </main>
-        ) : (
           <div className="flex min-h-0 flex-1 gap-3">
             {/* Chat */}
             <main className="tarjeta flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -958,8 +935,127 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
               onElegirMapa={setMapaActivo}
             />
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* HOME = GLOBO EN VIVO + CONSULTA: pantalla completa sin
+          sidebar. "Pensando": el globo acelera, los arcos se
+          multiplican y la línea de progreso firma corre con el paso
+          real del agente. */}
+      {globoMontado && (
+        <div
+          className={`fixed inset-0 z-[1000] overflow-hidden bg-fondo transition-opacity duration-[400ms] ${
+            globoSaliendo ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          <TramaAbstracta opacidad={0.05} />
+
+          {/* globo: disco grande anclado al centro-bajo */}
+          <div className="pointer-events-none absolute left-1/2 top-[42%] w-[min(94vw,880px)] -translate-x-1/2">
+            <GloboVivo pensando={ocupado} />
+          </div>
+
+          {/* barra superior: firma + menú (historial y secciones) */}
+          <div className="relative z-10 flex items-center justify-between px-6 py-5 max-md:px-4">
+            <GravitiFirma height={31} />
+            <button
+              onClick={() => setDrawer(true)}
+              className="rounded-control border border-linea bg-panel/80 px-3 py-1.5 text-[13px] font-medium text-texto-secundario transition-colors duration-rapida hover:border-linea2 hover:text-texto-primario"
+              aria-label="Abrir el menú"
+            >
+              ☰ Menú
+            </button>
+          </div>
+
+          {/* saludo + consulta, encima del globo */}
+          <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center px-5 pt-[7vh] text-center max-md:pt-[4vh]">
+            <h1 className="text-[48px] font-medium leading-[1.15] text-texto-primario max-md:text-[30px]">
+              {nombrePila(usuario) ? (
+                <>
+                  Hola, <span className="text-violeta">{nombrePila(usuario)}</span>.
+                </>
+              ) : (
+                <>Hola.</>
+              )}
+            </h1>
+            <p className="mt-1 text-[29px] font-medium leading-[36px] text-texto-secundario max-md:text-[19px] max-md:leading-[26px]">
+              ¿Qué quieres saber del territorio?
+            </p>
+
+            {ocupado ? (
+              /* pensando: línea de progreso firma + paso real */
+              <div className="mt-9 w-full max-w-xl">
+                {mensajes.length > 0 && (
+                  <p className="mb-4 truncate text-[14px] text-texto-terciario">
+                    {mensajes[mensajes.length - 1]?.bloques
+                      .map((b) => (b.tipo === "texto" ? b.texto : ""))
+                      .join(" ")}
+                  </p>
+                )}
+                <div className="barra-progreso-firma" />
+                <div className="mt-3 flex justify-center">
+                  <PasoEnCurso texto={paso ?? ""} />
+                </div>
+              </div>
+            ) : (
+              <>
+                <form
+                  className="mt-8 w-full max-w-2xl"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void enviar(entrada);
+                  }}
+                >
+                  <div className="flex items-end gap-2 rounded-tarjeta border border-linea bg-panel p-2.5 shadow-sm transition-colors duration-rapida focus-within:border-violeta">
+                    <textarea
+                      className="max-h-44 min-h-[52px] flex-1 resize-none border-0 bg-transparent px-2 py-2 text-[15px] text-texto-primario placeholder:text-texto-terciario focus:outline-none"
+                      rows={2}
+                      value={entrada}
+                      placeholder="Una marca, una categoría o una zona…"
+                      onChange={(e) => setEntrada(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          void enviar(entrada);
+                        }
+                      }}
+                      autoFocus
+                      aria-label="Tu consulta"
+                    />
+                    <Boton variante="primario-firma" type="submit" disabled={!entrada.trim()}>
+                      Enviar
+                    </Boton>
+                  </div>
+                </form>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {SUGERENCIAS.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => void enviar(s)}
+                      className="rounded-chip border border-linea bg-panel/80 px-3.5 py-2 text-left text-[13px] text-texto-primario transition-colors duration-rapida hover:border-violeta/60 hover:bg-superficie-hover"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => archivoRef.current?.click()}
+                    className="rounded-chip border border-linea bg-panel/80 px-3.5 py-2 text-left text-[13px] text-texto-primario transition-colors duration-rapida hover:border-violeta/60 hover:bg-superficie-hover"
+                    title="Carga un CSV o Excel con tus puntos (lat/lng o dirección)"
+                  >
+                    {SUGERENCIA_CSV} <span className="text-texto-terciario">· CSV</span>
+                  </button>
+                </div>
+              </>
+            )}
+
+            {error && (
+              <div className="mt-6 w-full max-w-xl rounded-control border border-error/40 bg-error/10 px-3 py-2 text-center text-[13px] text-error">
+                {error}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

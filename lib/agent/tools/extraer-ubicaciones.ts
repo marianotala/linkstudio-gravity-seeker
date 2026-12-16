@@ -76,7 +76,7 @@ const FORMATO_SALIDA = {
   },
 };
 
-const SISTEMA = `Eres un extractor de datos para Seeker (Link Studio, México). Recibes el texto de una página web y el nombre de una marca, y regresas la lista de ubicaciones físicas de ESA marca que el texto menciona (sucursales, agencias, tiendas, puntos de venta).
+const SISTEMA = `Eres un extractor de datos para Seeker (GRAVITI, México). Recibes el texto de una página web y el nombre de una marca, y regresas la lista de ubicaciones físicas de ESA marca que el texto menciona (sucursales, agencias, tiendas, puntos de venta).
 
 Reglas:
 - Copia nombre, dirección, ciudad, estado y teléfono TAL COMO aparecen en el texto. No completes ni corrijas con conocimiento propio: si un dato no está en el texto, déjalo vacío (teléfono: null).

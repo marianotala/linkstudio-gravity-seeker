@@ -22,6 +22,7 @@
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.3",
     "@turf/simplify": "^7.4.0",
+    "cobe": "^2.2.1",
     "jszip": "^3.10.2",
     "next": "^14.2.32",
     "papaparse": "^5.5.3",

@@ -1,7 +1,7 @@
 // Export plan (PDF) — one-pager VERTICAL continuo (ancho carta 816pt,
 // alto dinámico según contenido: documento para scroll en celular y
 // laptop, no para proyectar por láminas) con el sistema de diseño del
-// pitch deck de Gravity V2: fondo blanco cálido #F7F5EF, Montserrat,
+// pitch deck de GRAVITI V2: fondo blanco cálido #F7F5EF, Montserrat,
 // encabezados con etiqueta magenta + tres puntos, cifras gigantes,
 // divisores de gradiente y pills de tácticas. Renderizado con
 // @react-pdf/renderer EN EL CLIENTE con los datos del análisis ACTIVO
@@ -105,8 +105,9 @@ let fuentesRegistradas = false;
  * /fonts/* y /brand/*) o la carpeta public en Node (pruebas). */
 export let BASE_ASSETS = "";
 /** Registra la TIPOGRAFÍA ÚNICA una vez: Montserrat embebida en todo
- * el PDF (títulos 700, etiquetas/cifras 600, cuerpo 400; el 800
- * heredado resuelve a Bold 700). */
+ * el PDF. El brandbook GRAVITI topa en 600 (cuerpo 400, titulares 500,
+ * énfasis 600), así que los 700/800 heredados en los estilos resuelven
+ * a SemiBold 600. */
 export function registrarFuentes(base = "") {
   BASE_ASSETS = base;
   if (fuentesRegistradas) return;
@@ -117,8 +118,8 @@ export function registrarFuentes(base = "") {
       { src: `${base}/fonts/Montserrat-Regular.ttf`, fontWeight: 400 },
       { src: `${base}/fonts/Montserrat-Medium.ttf`, fontWeight: 500 },
       { src: `${base}/fonts/Montserrat-SemiBold.ttf`, fontWeight: 600 },
-      { src: `${base}/fonts/Montserrat-Bold.ttf`, fontWeight: 700 },
-      { src: `${base}/fonts/Montserrat-Bold.ttf`, fontWeight: 800 },
+      { src: `${base}/fonts/Montserrat-SemiBold.ttf`, fontWeight: 700 },
+      { src: `${base}/fonts/Montserrat-SemiBold.ttf`, fontWeight: 800 },
     ],
   });
   Font.registerHyphenationCallback((palabra) => [palabra]);
@@ -144,26 +145,27 @@ export function textoPdf(s: string): string {
 // Componentes del sistema (réplicas del deck)
 // ------------------------------------------------------------------
 
-/** Símbolo de medialunas Gravity (brand V2) — el asset maestro, nunca
- * redibujado. Proporción real del archivo: 512×454. */
+/** Símbolo de medialunas GRAVITI — el asset maestro, nunca redibujado.
+ * Proporción real del archivo: 254×225. */
 export function Marca({ size = 40 }: { size?: number }) {
   return (
     // eslint-disable-next-line jsx-a11y/alt-text
     <Image
-      src={`${BASE_ASSETS}/brand/gravity-simbolo.png`}
-      style={{ width: size, height: Math.round(size * 0.887) }}
+      src={`${BASE_ASSETS}/brand/graviti-simbolo.png`}
+      style={{ width: size, height: Math.round(size * (225 / 254)) }}
     />
   );
 }
 
-/** Firma horizontal (símbolo + GRAVITY en negro) — portadas y headers
- * sobre fondo claro. Proporción real del archivo: 1200×239. */
+/** Firma principal (símbolo color + GRAVITI en negro) — portadas y
+ * headers sobre fondo claro (los PDFs se quedan en blanco cálido para
+ * impresión). Proporción real del archivo: 1373×289. */
 export function Firma({ height = 24 }: { height?: number }) {
   return (
     // eslint-disable-next-line jsx-a11y/alt-text
     <Image
-      src={`${BASE_ASSETS}/brand/gravity-firma-negra.png`}
-      style={{ width: Math.round(height * (1200 / 239)), height }}
+      src={`${BASE_ASSETS}/brand/graviti-firma-negro.png`}
+      style={{ width: Math.round(height * (1373 / 289)), height }}
     />
   );
 }
@@ -716,14 +718,14 @@ function PlanDocumento({ d }: { d: PlanDatos }) {
   };
 
   return (
-    <Document title={titulo} author="Gravity · Link Studio" creator="Seeker">
+    <Document title={titulo} author="GRAVITI" creator="Seeker">
       <Page size={[ANCHO_PAG, altura]} style={{ backgroundColor: FONDO, padding: MARGEN }}>
         {/* ---------- bloque 1 · encabezado compacto ---------- */}
         <Neon height={150} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Firma height={26} />
           <Text style={{ fontFamily: "Montserrat", fontSize: 8, letterSpacing: 0.8, color: GRIS }}>
-            powered by linkstudio
+            point of interest intelligence
           </Text>
         </View>
 
@@ -1055,7 +1057,7 @@ function PlanDocumento({ d }: { d: PlanDatos }) {
           ))}
         </View>
         <Text style={{ fontFamily: "Montserrat", fontSize: 10, color: TINTA, marginTop: 2 }}>
-          El equipo de Gravity arma el plan de medios sobre este territorio.
+          El equipo de GRAVITI arma el plan de medios sobre este territorio.
         </Text>
 
         {/* ---------- bloque 6 · cierre comercial ---------- */}
@@ -1132,7 +1134,7 @@ function PlanDocumento({ d }: { d: PlanDatos }) {
   );
 }
 
-/** Nombre de archivo: Gravity_Plan_[título]_[fecha].pdf */
+/** Nombre de archivo: GRAVITI_Plan_[título]_[fecha].pdf */
 export function nombreArchivoPlan(titulo: string, fecha: Date): string {
   const limpio =
     titulo
@@ -1142,7 +1144,7 @@ export function nombreArchivoPlan(titulo: string, fecha: Date): string {
       .replace(/^_+|_+$/g, "")
       .slice(0, 60) || "analisis";
   const f = fecha.toISOString().slice(0, 10);
-  return `Gravity_Plan_${limpio}_${f}.pdf`;
+  return `GRAVITI_Plan_${limpio}_${f}.pdf`;
 }
 
 /** Genera el PDF del plan. `baseFuentes` solo se usa en pruebas Node. */

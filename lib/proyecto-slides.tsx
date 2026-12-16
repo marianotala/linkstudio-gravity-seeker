@@ -3,7 +3,7 @@
 // componentes) y mismos datos que el one-pager (PlanProyectoDatos),
 // pero paginado para PROYECTAR: portada · resumen del proyecto · UNA
 // lámina por táctica ejecutada con layout fijo mapa-izquierda /
-// datos-derecha (títulos con el nombre de táctica Gravity; Conquista
+// datos-derecha (títulos con el nombre de táctica GRAVITI; Conquista
 // con muchas capas se parte en dos láminas) · comparativo · traslapes
 // · siguientes pasos · cierre · metodología. Tipografía fija: si el
 // contenido no cabe, se recorta la lista — nunca se encoge la letra.
@@ -84,7 +84,7 @@ const FILAS_DETALLE_CONT = 32; // filas por columna en continuación (3 col)
 const COLS_DETALLE_CONT = 3;
 const FILAS_OOH_DER = 11; // pantallas listadas en la lámina OOH
 
-/** Título de lámina por táctica: NOMBRE GRAVITY, no el rol técnico. */
+/** Título de lámina por táctica: NOMBRE GRAVITI, no el rol técnico. */
 const TITULO_TACTICA: Record<RolLevantamiento, [string, string]> = {
   poi_propio: ["GEO-FENCE POI", "Tus puntos"],
   competencia: ["GEO-FENCE CONQUISTA", "Conquista"],
@@ -241,7 +241,7 @@ function PieLamina({ cliente, n, total }: { cliente: string; n: number; total: n
       }}
     >
       <Text style={{ fontFamily: "Montserrat", fontSize: 7, letterSpacing: 0.8, color: GRIS_OSCURO }}>
-        GRAVITY · PLAN TERRITORIAL — {cliente.toUpperCase()}
+        GRAVITI · PLAN TERRITORIAL — {cliente.toUpperCase()}
       </Text>
       <Text style={{ fontFamily: "Montserrat", fontSize: 7, color: GRIS_OSCURO }}>
         {n} / {total}
@@ -777,14 +777,14 @@ function SlidesDocumento({ d }: { d: PlanProyectoDatos }) {
   }
 
   return (
-    <Document title={titulo} author="Gravity · Link Studio" creator="Seeker">
+    <Document title={titulo} author="GRAVITI" creator="Seeker">
       {/* ============ L1 · PORTADA ============ */}
       <Page size={[SLIDE_W, SLIDE_H]} style={{ backgroundColor: FONDO, padding: M }}>
         <Neon height={200} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Firma height={26} />
           <Text style={{ fontFamily: "Montserrat", fontSize: 8, letterSpacing: 0.8, color: GRIS }}>
-            powered by linkstudio
+            point of interest intelligence
           </Text>
         </View>
         <View style={{ flex: 1, justifyContent: "center" }}>
@@ -1209,7 +1209,7 @@ function SlidesDocumento({ d }: { d: PlanProyectoDatos }) {
             </Text>
           ))}
           <Text style={{ fontFamily: "Montserrat", fontSize: 9, color: TINTA, marginTop: 4 }}>
-            El equipo de Gravity arma el plan de medios sobre este territorio.
+            El equipo de GRAVITI arma el plan de medios sobre este territorio.
           </Text>
         </View>
       </Lamina>
@@ -1286,7 +1286,7 @@ function SlidesDocumento({ d }: { d: PlanProyectoDatos }) {
   );
 }
 
-/** Nombre de archivo: Gravity_Presentacion_[Cliente]_[titulo]_[fecha].pdf */
+/** Nombre de archivo: GRAVITI_Presentacion_[Cliente]_[titulo]_[fecha].pdf */
 export function nombreArchivoPresentacion(
   cliente: string,
   titulo: string,
@@ -1302,7 +1302,7 @@ export function nombreArchivoPresentacion(
   const c = limpiar(cliente, 30) || "Cliente";
   const t = limpiar(titulo, 40);
   const f = fecha.toISOString().slice(0, 10);
-  return `Gravity_Presentacion_${c}${t ? `_${t}` : ""}_${f}.pdf`;
+  return `GRAVITI_Presentacion_${c}${t ? `_${t}` : ""}_${f}.pdf`;
 }
 
 /** Genera el PDF de láminas 16:9. `baseFuentes` solo en pruebas Node. */

@@ -107,7 +107,7 @@ export default function PlannerMapaGoogle({
             lat: p.lat,
             lng: p.lng,
             radioM: c.radioM!,
-            color: c.color,
+            color: c.colorRadio ?? c.color,
             opacidad: 0.55,
             weight: 1,
             fillOpacity: c.radioRelleno ?? 0.05,
@@ -242,7 +242,7 @@ function BotonCapa({
       aria-pressed={activo}
       className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold shadow transition-colors ${
         activo
-          ? "border-texto-primario bg-texto-primario text-white"
+          ? "border-violeta bg-violeta text-white"
           : "border-linea bg-panel/95 text-texto-secundario hover:bg-superficie-hover"
       }`}
     >

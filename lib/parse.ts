@@ -269,7 +269,7 @@ export function descargarPlantillaOrigenes() {
   XLSX.utils.book_append_sheet(wb, datos, "Orígenes");
 
   const instrucciones = XLSX.utils.aoa_to_sheet([
-    ["PLANTILLA DE ORÍGENES — SEEKER (Gravity)"],
+    ["PLANTILLA DE ORÍGENES — SEEKER (GRAVITI)"],
     [""],
     ["· Coordenadas en formato DECIMAL (19.30345), no grados-minutos."],
     ["· LONGITUD NEGATIVA: México es oeste (-99.19023). Una longitud positiva cae en Asia"],
@@ -549,7 +549,7 @@ export function descargarPlantillaPantallas() {
   XLSX.utils.book_append_sheet(wb, datos, "Pantallas");
 
   const instrucciones = XLSX.utils.aoa_to_sheet([
-    ["PLANTILLA DE INVENTARIO DE PANTALLAS — SEEKER OOH (Gravity)"],
+    ["PLANTILLA DE INVENTARIO DE PANTALLAS — SEEKER OOH (GRAVITI)"],
     [""],
     ["· clave: identificador ÚNICO de la pantalla. Re-subir la misma clave ACTUALIZA sus datos."],
     ["· tipo: espectacular (billboard), muro digital, mall (centro comercial), urbano (mupis),"],

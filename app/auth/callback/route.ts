@@ -46,7 +46,7 @@ export async function GET(request: Request) {
   const mensaje = /database error|dominio no autorizado/i.test(
     errorDescription ?? ""
   )
-    ? "Tu cuenta de Google no pertenece a un dominio autorizado. Pide acceso al equipo de Gravity."
+    ? "Tu cuenta de Google no pertenece a un dominio autorizado. Pide acceso al equipo de GRAVITI."
     : (errorDescription ??
       "No llegó el código de Google al callback. Revisa las Redirect URLs en Supabase.");
   return NextResponse.redirect(

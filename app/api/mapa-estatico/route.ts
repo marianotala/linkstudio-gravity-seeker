@@ -20,13 +20,18 @@ const Query = z.object({
   h: z.coerce.number().int().min(64).max(640),
 });
 
-/** Estilo claro equivalente cuando no hay Map ID configurado. */
+/** Estilo oscuro GRAVITI (base #141418, agua #0E0E12, vialidades
+ * #2A2A32, etiquetas #8A8A94, POIs de Google ocultos) — para que el
+ * mapa del PDF haga juego con el Map ID oscuro de la app. */
 const ESTILO_SIN_MAP_ID = [
   "feature:poi|visibility:off",
   "feature:transit|visibility:off",
   "feature:road|element:labels.icon|visibility:off",
-  "element:geometry|saturation:-35",
-  "feature:water|element:geometry|saturation:-20|lightness:10",
+  "element:geometry|color:0x141418",
+  "feature:water|element:geometry|color:0x0e0e12",
+  "feature:road|element:geometry|color:0x2a2a32",
+  "element:labels.text.fill|color:0x8a8a94",
+  "element:labels.text.stroke|color:0x141418",
 ];
 
 export async function GET(req: Request) {

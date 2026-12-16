@@ -3,38 +3,39 @@
 @tailwind utilities;
 
 /* ==================================================================
-   DESIGN TOKENS v2 — LA fuente de verdad visual de Seeker.
-   Todo color, radio, sombra o transición de la UI sale de aquí (vía
-   las clases de Tailwind mapeadas en tailwind.config.ts o de estas
-   variables). Cero valores mágicos en componentes migrados.
-   Los PDFs y la simbología del mapa NO consumen estos tokens (tienen
-   su propia paleta fija) — no tocar desde aquí.
+   DESIGN TOKENS GRAVITI — LA fuente de verdad visual de Seeker.
+   TEMA OSCURO ÚNICO (brandbook GRAVITI 2026, /brand/). Todo color,
+   radio, sombra o transición de la UI sale de aquí (vía las clases de
+   Tailwind mapeadas en tailwind.config.ts o de estas variables).
+   Cero valores mágicos en componentes.
+   Los PDFs NO consumen estos tokens: se imprimen sobre blanco cálido
+   (brandbook p.9) con su propia paleta fija.
    ================================================================== */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* ---- superficies (TEMA CLARO, brand book V2) — canales RGB para
-     que Tailwind soporte opacidades (bg-panel/60, border-linea/50…) */
-  --rgb-fondo-profundo: 247 245 239; /* #F7F5EF blanco cálido maestro */
-  --rgb-superficie-1: 255 255 255; /* #FFFFFF tarjetas, paneles */
-  --rgb-superficie-2: 255 255 255; /* #FFFFFF modales (elevan por sombra) */
-  --rgb-superficie-hover: 240 237 229; /* #F0EDE5 */
-  --rgb-borde-sutil: 229 226 217; /* #E5E2D9 1px en tarjetas */
-  --rgb-borde-activo: 201 197 184; /* #C9C5B8 */
+  /* ---- superficies (tres niveles + bordes de 1px, sin sombras
+     fuertes) — canales RGB para opacidades (bg-panel/60…) */
+  --rgb-fondo-profundo: 17 17 17; /* #111111 Negro GRAVITI */
+  --rgb-superficie-1: 26 26 31; /* #1A1A1F tarjetas, paneles */
+  --rgb-superficie-2: 35 35 41; /* #232329 modales, popovers */
+  --rgb-superficie-hover: 44 44 52; /* #2C2C34 */
+  --rgb-borde-sutil: 46 46 54; /* #2E2E36 1px en tarjetas */
+  --rgb-borde-activo: 70 70 82; /* #464652 */
 
   /* ---- color semántico (sagrado: no cambia de significado) —
-     valores EXACTOS del brand book */
-  --rgb-origenes: 39 181 226; /* #27B5E2 azul claro */
-  --rgb-pois: 245 45 135; /* #F52D87 magenta · acción primaria */
-  --rgb-zonas: 153 102 242; /* #9966F2 morado · zonas/CP */
-  --rgb-exito: 13 138 92; /* #0D8A5C legible sobre claro */
-  --rgb-alerta: 180 83 9; /* #B45309 legible sobre claro */
-  --rgb-error: 220 38 38; /* #DC2626 */
+     valores EXACTOS del brandbook p.11 */
+  --rgb-origenes: 39 181 226; /* #27B5E2 azul claro · destino/competencia */
+  --rgb-pois: 245 45 135; /* #F52D87 magenta · PDVs, alertas, pulso */
+  --rgb-zonas: 153 102 242; /* #9966F2 morado · acciones, enlaces, foco */
+  --rgb-exito: 52 211 153; /* #34D399 legible sobre oscuro */
+  --rgb-alerta: 251 191 36; /* #FBBF24 legible sobre oscuro */
+  --rgb-error: 248 113 113; /* #F87171 */
 
-  /* ---- texto sobre claro (contraste AA) */
-  --rgb-texto-primario: 17 17 17; /* #111111 Gravity Black */
-  --rgb-texto-secundario: 74 74 74; /* #4A4A4A */
-  --rgb-texto-terciario: 138 136 120; /* #8A8878 solo decorativo */
+  /* ---- texto sobre oscuro (contraste AA) */
+  --rgb-texto-primario: 247 245 239; /* #F7F5EF blanco cálido */
+  --rgb-texto-secundario: 165 163 160; /* #A5A3A0 */
+  --rgb-texto-terciario: 120 118 115; /* #787673 solo decorativo */
 
   /* ---- tokens compuestos (para CSS directo) */
   --fondo-profundo: rgb(var(--rgb-fondo-profundo));
@@ -53,9 +54,9 @@
   --texto-secundario: rgb(var(--rgb-texto-secundario));
   --texto-terciario: rgb(var(--rgb-texto-terciario));
 
-  /* El gradiente firma SOLO en: CTA principal, anillo de progreso,
-     cifras protagonistas y divisores clave. Nada más. Horizontal 0° —
-     no rotar, invertir ni cambiar los puntos de color (brand book). */
+  /* El degradado firma (magenta→morado→azul, 0° horizontal, brandbook
+     p.12) SOLO en líneas finas de acento y la barra de progreso.
+     Nunca como fondo de bloques grandes. No rotar ni invertir. */
   --gradiente-firma: linear-gradient(90deg, #f52d87, #9966f2, #27b5e2);
 
   /* ---- espaciado (grid de 8px) */
@@ -65,17 +66,17 @@
   --esp-4: 32px;
   --esp-6: 48px;
 
-  /* ---- radios y sombras */
+  /* ---- radios y sombras (sombras suaves: la elevación la dan los
+     tres niveles de superficie y el borde) */
   --radio-tarjeta: 12px;
   --radio-control: 8px;
   --radio-chip: 999px;
-  --sombra-elevada: 0 8px 24px rgba(17, 17, 17, 0.1);
+  --sombra-elevada: 0 8px 24px rgba(0, 0, 0, 0.45);
 
-  /* ---- TIPOGRAFÍA ÚNICA: Montserrat. --font-sans (next/font) es EL
-     token; los nombres legados cuelgan de él para no tocar cada uso.
-     Jerarquía: títulos 700 · etiquetas 600 (mayúsculas, tracking
-     0.08em) · cuerpo 400 (interlineado 145%) · cifras 600 con
-     tabular-nums (obligatorio en columnas numéricas). */
+  /* ---- TIPOGRAFÍA ÚNICA: Montserrat (brandbook p.7). --font-sans
+     (next/font) es EL token. Jerarquía: cuerpo 400 (interlineado
+     145%) · titulares 500 · acciones/cifras/énfasis 600. Nada arriba
+     de 600. Cifras con tabular-nums en columnas numéricas. */
   --fuente-titulos: var(--font-sans);
   --fuente-cuerpo: var(--font-sans);
   --fuente-datos: var(--font-sans);
@@ -89,17 +90,22 @@ html,
 body {
   height: 100%;
   background: var(--fondo-profundo);
-  /* cuerpo Montserrat Regular con interlineado 145% (brand book) */
+  /* cuerpo Montserrat Regular con interlineado 145% (brandbook p.8) */
   line-height: 1.45;
 }
 
-/* La clase legada .font-mono ahora es Montserrat (tipografía única):
-   conserva su SEMÁNTICA de datos — dígitos tabulares para que montos
-   y coordenadas alineen en toda columna numérica. */
+/* enlaces de texto: morado (acciones/enlaces/foco, brandbook) */
+a {
+  text-decoration: none;
+}
+
+/* La clase legada .font-mono conserva su SEMÁNTICA de datos — dígitos
+   tabulares para que montos y coordenadas alineen en toda columna
+   numérica. Etiquetas tipo "ZONA 01 / PERIODO 30 DÍAS": 600 en
+   mayúsculas con tracking (p.8). */
 .font-mono {
   font-variant-numeric: tabular-nums;
 }
-/* Etiquetas tipo "HOY / CACHÉ MES": Semibold 600 en mayúsculas. */
 .font-mono.uppercase {
   font-weight: 600;
 }
@@ -122,11 +128,10 @@ body {
 }
 
 /* ==================================================================
-   COMPONENTES BASE (Parte 2) — construidos con los tokens
+   COMPONENTES BASE — construidos con los tokens
    ================================================================== */
 @layer components {
-  /* Tarjeta: superficie-1 + borde sutil + radio 12. Nunca negro plano
-     sobre negro. */
+  /* Tarjeta: superficie-1 + borde sutil de 1px + radio 12. */
   .tarjeta {
     border-radius: var(--radio-tarjeta);
     border: 1px solid var(--borde-sutil);
@@ -140,15 +145,16 @@ body {
     box-shadow: var(--sombra-elevada);
   }
 
-  /* ---- BOTONES: solo 3 variantes. UN primario por vista. */
+  /* ---- BOTONES: solo 3 variantes. UN primario por vista.
+     Morado = acción (brandbook); magenta queda para PDVs y alertas. */
   .btn-base {
     @apply inline-flex items-center justify-center gap-1.5 rounded-control font-body text-[13px] font-semibold transition-colors;
     transition-duration: 150ms;
   }
   .btn-primario {
-    @apply btn-base bg-magenta px-4 py-2 text-white hover:bg-magenta/85 disabled:opacity-50;
+    @apply btn-base bg-violeta px-4 py-2 text-white hover:bg-violeta/85 disabled:opacity-50;
   }
-  /* CTA principal con el gradiente firma (uno por vista, máximo) */
+  /* CTA principal con el degradado firma (uno por vista, máximo) */
   .btn-primario-firma {
     @apply btn-base px-4 py-2 text-white disabled:opacity-50;
     background-image: var(--gradiente-firma);
@@ -197,9 +203,10 @@ body {
     transition-duration: 150ms;
   }
 
-  /* ---- CAMPO (inputs/textareas/selects) */
+  /* ---- CAMPO (inputs/textareas/selects): borde 1px que pasa a
+     morado en foco (brandbook: morado = foco) */
   .campo {
-    @apply w-full rounded-control border border-linea bg-fondo px-3 py-2 font-body text-[13px] text-texto-primario placeholder:text-texto-terciario focus:border-linea2 focus:outline-none;
+    @apply w-full rounded-control border border-linea bg-panel px-3 py-2 font-body text-[13px] text-texto-primario placeholder:text-texto-terciario focus:border-violeta focus:outline-none;
   }
 
   /* ---- SKELETON (cargando): superficie con shimmer sutil */
@@ -240,10 +247,27 @@ body {
       transform: scaleX(1);
     }
   }
+
+  /* ---- BARRA DE PROGRESO con el degradado firma animado (el "paso
+     real" del agente debajo del campo de consulta) */
+  .barra-progreso-firma {
+    height: 2px;
+    border-radius: 999px;
+    background-image: var(--gradiente-firma);
+    background-size: 200% 100%;
+    animation: correr-firma 1.4s linear infinite;
+  }
+  @keyframes correr-firma {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
 }
 
-/* La V2 es limpia: nada de neón ni glows. Las clases .glow-* quedan
-   como no-ops para no tocar el markup que las usa. */
+/* Los glows neón del tema V1 quedan como no-ops. */
 .glow-cian,
 .glow-magenta,
 .glow-violeta,
@@ -252,7 +276,7 @@ body {
   background-image: none;
 }
 
-/* Punto de estatus animado del header */
+/* Punto de estatus animado */
 @keyframes pulso {
   0%,
   100% {
@@ -272,97 +296,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .skeleton,
   .barra-segmento,
-  .dot-pulso {
+  .dot-pulso,
+  .barra-progreso-firma {
     animation: none;
   }
 }
 
 /* ==================================================================
-   MAPA (Leaflet) — la SIMBOLOGÍA del mapa no cambia de semántica;
-   solo los cromos de UI (popups, controles) consumen tokens.
-   ================================================================== */
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
-  background: var(--superficie-2);
-  color: var(--texto-primario);
-  border: 1px solid var(--borde-sutil);
-}
-.leaflet-container {
-  background: var(--fondo-profundo);
-  font-family: var(--font-sans), sans-serif;
-}
-
-/* TEMA CLARO: los tiles base se muestran tal cual (solo se bajan un
-   poco de saturación para que markers y polígonos protagonicen). La
-   clase conserva el nombre legado para no tocar los componentes. */
-.tiles-osm-oscuro {
-  filter: saturate(0.55) contrast(0.96);
-}
-.leaflet-control-attribution {
-  background: rgb(var(--rgb-fondo-profundo) / 0.7) !important;
-  color: var(--texto-terciario) !important;
-}
-.leaflet-control-attribution a {
-  color: var(--texto-secundario) !important;
-}
-.leaflet-bar a {
-  background: var(--superficie-2) !important;
-  color: var(--texto-primario) !important;
-  border-color: var(--borde-sutil) !important;
-}
-
-/* Etiqueta del código postal sobre su polígono (modo Por CP) */
-.etiqueta-cp {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  color: #6d3fc4; /* morado oscuro legible sobre mapa claro */
-  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.9);
-}
-.etiqueta-cp::before {
-  display: none;
-}
-
-/* Etiqueta de distancia (km) sobre la línea pantalla→PDV (pestaña OOH) */
-.etiqueta-linea-ooh {
-  background: rgb(var(--rgb-fondo-profundo) / 0.78);
-  border: 1px solid var(--borde-sutil);
-  border-radius: var(--radio-chip);
-  box-shadow: none;
-  color: var(--texto-secundario);
-  font-family: var(--font-sans), sans-serif;
-  font-size: 10px;
-  padding: 1px 6px;
-}
-.etiqueta-linea-ooh::before {
-  display: none;
-}
-
-/* cluster de orígenes (listas grandes): círculo cian con conteo.
-   SIMBOLOGÍA de mapa — colores fijos, no tokens de UI. */
-.cluster-gravity {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transform: translate(-50%, -50%);
-  border-radius: 9999px;
-  background: rgba(39, 181, 226, 0.22);
-  border: 2px solid #27b5e2;
-  color: #111111;
-  font-family: var(--font-sans), sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-/* clusters de POIs: magenta (los de orígenes son cian) */
-.cluster-pois {
-  background: rgba(245, 45, 135, 0.18);
-  border-color: #f52d87;
-}
-
-/* ==================================================================
-   GOOGLE MAPS (mapa principal, estilo claro) — popups y etiquetas con
-   la misma tipografía/semántica que el resto de la app.
+   GOOGLE MAPS (estilo oscuro) — popups y etiquetas con la misma
+   tipografía/semántica que el resto de la app.
    ================================================================== */
 .gmap-popup {
   font-family: var(--font-sans), sans-serif;
@@ -384,12 +326,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #e5e7eb;
-  border: 1px solid #9ca3af;
-  color: #6b7280;
-  font-weight: 700;
+  background: #3a3a42;
+  border: 1px solid #6e6c69;
+  color: #a5a3a0;
+  font-weight: 600;
   line-height: 1;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 .gmap-cluster {
   display: flex;
@@ -397,7 +339,7 @@ body {
   justify-content: center;
   border: 2px solid #f52d87;
   border-radius: 50%;
-  color: #111111;
+  color: #f7f5ef;
   font-family: var(--font-sans), sans-serif;
   font-size: 11px;
   font-weight: 600;
@@ -410,15 +352,15 @@ body {
   z-index: 5;
   pointer-events: none;
   max-width: 240px;
-  border: 1px solid var(--linea, #e5e5e5);
+  border: 1px solid var(--borde-sutil);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgb(var(--rgb-superficie-2) / 0.97);
   padding: 6px 8px;
   color: var(--texto-primario);
   font-family: var(--font-sans), sans-serif;
   font-size: 11px;
   line-height: 1.45;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 .gmap-tarjeta {
   min-width: 190px;
@@ -434,11 +376,11 @@ body {
   color: var(--texto-secundario);
 }
 .gmap-tarjeta-rating {
-  color: #b45309;
+  color: var(--color-alerta);
   font-weight: 600;
 }
 .gmap-tarjeta-borrado {
-  color: #6b7280;
+  color: var(--texto-terciario);
   font-weight: 600;
 }
 .gmap-tarjeta-acciones {
@@ -448,14 +390,14 @@ body {
   margin-top: 8px;
 }
 .gmap-tarjeta-acciones a {
-  color: #1a73e8;
+  color: var(--color-zonas);
   font-weight: 600;
   text-decoration: none;
 }
 .gmap-tarjeta-acciones button {
-  border: 1px solid #111111;
+  border: 1px solid var(--color-zonas);
   border-radius: 999px;
-  background: #111111;
+  background: var(--color-zonas);
   padding: 3px 10px;
   color: #ffffff;
   font-family: var(--font-sans), sans-serif;
@@ -474,9 +416,9 @@ body {
   min-width: 300px;
   max-width: 100%;
   flex-direction: column;
-  border-left: 1px solid var(--linea, #e5e5e5);
-  background: #ffffff;
-  box-shadow: -6px 0 18px rgba(0, 0, 0, 0.12);
+  border-left: 1px solid var(--borde-sutil);
+  background: var(--superficie-1);
+  box-shadow: -6px 0 18px rgba(0, 0, 0, 0.45);
 }
 .gmap-streetview-barra {
   display: flex;
@@ -494,17 +436,17 @@ body {
   font-size: 13px;
 }
 .gmap-etiqueta-cp {
-  color: #6d3fc4 !important;
+  color: #b794f6 !important; /* morado claro legible sobre mapa oscuro */
   font-family: var(--font-sans), sans-serif !important;
   font-size: 11px !important;
-  font-weight: 700 !important;
-  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.9);
+  font-weight: 600 !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 .gmap-etiqueta-linea {
   color: var(--texto-secundario) !important;
   font-family: var(--font-sans), sans-serif !important;
   font-size: 10px !important;
-  background: rgba(255, 255, 255, 0.82);
+  background: rgb(var(--rgb-fondo-profundo) / 0.82);
   border-radius: 999px;
   padding: 1px 6px;
 }

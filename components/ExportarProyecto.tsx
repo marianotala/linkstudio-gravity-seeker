@@ -693,7 +693,7 @@ export default function ExportarProyecto({
         ...(seleccionados.some((s) => s.fuente === "archivo" || s.fuente === "carga")
           ? ["Puntos del cliente (carga propia)"]
           : []),
-        ...(ooh ? ["Inventario de pantallas OOH/DOOH de Gravity"] : []),
+        ...(ooh ? ["Inventario de pantallas OOH/DOOH de GRAVITI"] : []),
         "Censo de Población y Vivienda 2020, INEGI — demografía por AGEB urbana",
         ...((consolidado.resultados.rurales ?? 0) > 0
           ? ["ITER 2020, INEGI — población rural por localidad (<2,500 hab)"]
@@ -1031,7 +1031,7 @@ export default function ExportarProyecto({
           .slice(0, 40) || "proyecto";
       XLSX.writeFile(
         wb,
-        `Gravity_Data_${limpio}_${new Date().toISOString().slice(0, 10)}.xlsx`
+        `GRAVITI_Data_${limpio}_${new Date().toISOString().slice(0, 10)}.xlsx`
       );
     } catch (e) {
       console.error(e);
@@ -1247,7 +1247,7 @@ export default function ExportarProyecto({
           disabled={!listoParaPdf || ocupado !== null || recalculando !== null}
           title={
             listoParaPdf
-              ? "PDF con branding Gravity: la historia completa del territorio"
+              ? "PDF con branding GRAVITI: la historia completa del territorio"
               : "Calcula el consolidado en el Resumen del proyecto primero"
           }
           className="rounded-md bg-magenta px-5 py-2.5 font-display text-xs font-extrabold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
@@ -1285,7 +1285,7 @@ export default function ExportarProyecto({
       {error && <p className="mt-3 font-mono text-[11px] text-magenta">{error}</p>}
 
       <p className="mt-4 font-mono text-[10px] leading-relaxed text-zinc-600">
-        Nombre del PDF: Gravity_Plan_
+        Nombre del PDF: GRAVITI_Plan_
         {cliente.replace(/[^a-zA-Z0-9]+/g, "_").slice(0, 20)}
         {titulo.trim() ? "_…" : ""}_fecha.pdf · El Export plan de búsqueda
         individual del modo consulta sigue igual que siempre.

@@ -33,32 +33,33 @@ const config: Config = {
           secundario: "rgb(var(--rgb-texto-secundario) / <alpha-value>)",
           terciario: "rgb(var(--rgb-texto-terciario) / <alpha-value>)",
         },
-        // REMAP TEMA CLARO (brand V2): las utilidades zinc/emerald/
-        // amber/teal del tema oscuro se re-mapean a equivalentes
-        // legibles sobre claro CONSERVANDO el orden de contraste
-        // (número menor = más contraste contra el fondo). Así los
-        // cientos de usos existentes heredan el tema sin tocarse.
+        // REMAP TEMA OSCURO GRAVITI: las utilidades zinc/emerald/
+        // amber/teal se re-mapean a neutros cálidos legibles sobre
+        // #111111 CONSERVANDO el orden de contraste (número menor =
+        // más contraste contra el fondo). Así los cientos de usos
+        // existentes heredan el tema sin tocarse.
         zinc: {
-          100: "#111111",
-          200: "#1f1f1d",
-          300: "#333330",
-          400: "#4a4a4a",
-          500: "#6b6960",
-          600: "#8a8878",
-          700: "#c9c5b8",
-          800: "#e5e2d9",
-          900: "#f0ede5",
-          950: "#f7f5ef",
+          100: "#f2f0ea",
+          200: "#e5e2db",
+          300: "#c9c7c1",
+          400: "#a5a3a0",
+          500: "#8b8986",
+          600: "#6e6c69",
+          700: "#3a3a42",
+          800: "#2a2a31",
+          900: "#1f1f24",
+          950: "#16161b",
         },
-        emerald: { 400: "#0d8a5c", 500: "#0d8a5c", 600: "#0a7049" },
-        amber: { 300: "#92400e", 400: "#b45309", 500: "#b45309" },
-        teal: { 400: "#0f766e", 500: "#0f766e" },
+        emerald: { 400: "#34d399", 500: "#10b981", 600: "#0ea371" },
+        amber: { 300: "#fcd34d", 400: "#fbbf24", 500: "#f59e0b" },
+        teal: { 400: "#2dd4bf", 500: "#14b8a6" },
       },
-      // Jerarquía Montserrat: títulos de sección en 700 — los
-      // font-bold/extrabold existentes resuelven a Bold real.
+      // Jerarquía Montserrat GRAVITI (brandbook p.7): cuerpo 400,
+      // titulares 500, acciones/cifras/énfasis 600. NADA arriba de
+      // 600: los font-bold/extrabold existentes resuelven a Semibold.
       fontWeight: {
-        bold: "700",
-        extrabold: "700",
+        bold: "600",
+        extrabold: "600",
       },
       // TIPOGRAFÍA ÚNICA: todo cuelga de --font-sans (Montserrat).
       // font-mono conserva su semántica de datos vía tabular-nums

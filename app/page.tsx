@@ -41,6 +41,16 @@ export default async function Home({
       nombre: null,
       rol: "vendedor",
     };
+    // saludo: si el perfil no trae nombre, usamos el de Google OAuth
+    // (given_name / name del user_metadata); el último respaldo —
+    // prefijo del correo — lo pone el cliente.
+    if (!perfil.nombre) {
+      const meta = user.user_metadata as Record<string, unknown> | undefined;
+      const deGoogle = [meta?.given_name, meta?.name, meta?.full_name].find(
+        (v): v is string => typeof v === "string" && v.trim() !== ""
+      );
+      if (deGoogle) perfil.nombre = deGoogle;
+    }
     return <ConsultaView usuario={perfil} />;
   }
 

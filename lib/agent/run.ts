@@ -92,7 +92,7 @@ export interface ResultadoTurno {
 // Nivel rápido: clasificar la intención
 // ------------------------------------------------------------------
 
-const SISTEMA_CLASIFICADOR = `Eres el primer filtro de Seeker, el planner de Graviti: inteligencia territorial y planeación de drive to store en México y Latinoamérica (censos de marcas y categorías, universos de población, competencia, planes guardados).
+const SISTEMA_CLASIFICADOR = `Eres el primer filtro de Seeker, el planner de GRAVITI: inteligencia territorial y planeación de drive to store en México y Latinoamérica (censos de marcas y categorías, universos de población, competencia, planes guardados).
 
 Clasifica el mensaje del usuario en uno de cuatro tipos:
 

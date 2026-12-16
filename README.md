@@ -1,6 +1,6 @@
 # Seeker — Point of Interest Intelligence
 
-Producto de **Gravity (Link Studio)** para equipos de venta y account
+Producto de **GRAVITI** para equipos de venta y account
 management en programmatic advertising y drive-to-store (México/LATAM).
 
 Seeker encuentra puntos de interés alrededor de los PDVs de un cliente,

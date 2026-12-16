@@ -337,7 +337,10 @@ export default function MapaGoogleEscena({
       center: CENTRO_INICIAL,
       zoom: 11,
       mapId: MAP_ID,
-      backgroundColor: "#f7f5ef",
+      // tema oscuro GRAVITI: colorScheme oscurece el estilo del Map ID
+      // (y el de demostración); el fondo evita el flash claro al cargar
+      colorScheme: google.maps.ColorScheme?.DARK ?? "DARK",
+      backgroundColor: "#141418",
       clickableIcons: false,
       fullscreenControl: false,
       streetViewControl: false,

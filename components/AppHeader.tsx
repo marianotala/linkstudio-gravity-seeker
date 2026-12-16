@@ -1,13 +1,13 @@
 "use client";
 
-// Header compartido: GravityMark + tagline, navegación global, estatus
-// animado (opcional), usuario y cerrar sesión. Migrado al sistema de
-// tipografía única Montserrat: los datos alinean con tabular-nums.
+// Header compartido: firma GRAVITI + tagline, navegación global,
+// estatus animado (opcional), usuario y cerrar sesión. Tipografía
+// única Montserrat: los datos alinean con tabular-nums.
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { GravityFirma } from "./GravityMark";
+import { GravitiFirma } from "./GravitiMark";
 import NuevoPlanModal from "./NuevoPlanModal";
 import { Boton } from "./ui";
 import { createClient } from "@/lib/supabase/client";
@@ -54,11 +54,11 @@ export default function AppHeader({ usuario, status, onNueva }: AppHeaderProps) 
   return (
     <header className="tarjeta flex items-center justify-between gap-3 px-5 py-3">
       <div className="flex min-w-0 items-center gap-3">
-        {/* firma negra del brand book V2 (fondos claros, la principal) */}
+        {/* firma principal GRAVITI (texto blanco cálido sobre oscuro) */}
         <div className="min-w-0">
-          <GravityFirma height={22} />
+          <GravitiFirma height={22} />
           <div className="mt-1 truncate font-body text-[11px] text-texto-terciario">
-            Seeker — point of interest intelligence · powered by Link Studio
+            Seeker — point of interest intelligence
           </div>
         </div>
         {/* la Consulta (el agente) es la home; este header vive en las
