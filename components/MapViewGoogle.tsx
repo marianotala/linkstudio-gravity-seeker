@@ -1,7 +1,6 @@
 "use client";
 
-// Mapa del BUSCADOR sobre Google Maps (estilo claro, brand V2): misma
-// simbología y comportamiento que el MapViewLeaflet de respaldo —
+// Mapa del BUSCADOR sobre Google Maps (estilo claro, brand V2) —
 // orígenes en azul con radio, zonas en morado, POIs magenta/naranja
 // por fuente, celdas de censo, polígonos de CP interactivos, AGEBs
 // (deck.gl) y clustering de markers. SOLO se importa con dynamic ssr:false.
@@ -14,7 +13,7 @@ import MapaGoogleEscena, {
 } from "./MapaGoogleEscena";
 import { escaparHtml } from "@/lib/gmaps";
 import { etiquetaOrigen } from "@/lib/geo";
-import type { MapViewProps } from "./MapViewLeaflet";
+import type { MapViewProps } from "./mapa-tipos";
 import type { CpPoligono, Origin, Poi } from "@/lib/types";
 
 const CIAN = "#27b5e2";
@@ -48,7 +47,7 @@ const tarjetaPoi = (p: Poi): TarjetaPunto => ({
   ],
 });
 
-/** Popup del polígono de CP (mismo contenido que el Leaflet). */
+/** Popup del polígono de CP. */
 function popupCp(c: CpPoligono, poblacion?: number): string {
   const colonias = (c.colonias ?? []).slice(0, 5);
   const total = c.total_colonias ?? colonias.length;
@@ -293,7 +292,7 @@ export default function MapViewGoogle(props: MapViewProps) {
       });
     });
 
-    // ---- encuadre (misma lógica que el Leaflet)
+    // ---- encuadre
     const puntos: { lat: number; lng: number }[] = [];
     if (mode === "origins") {
       origenes.forEach((o) => puntos.push(o));

@@ -9,6 +9,7 @@ import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import type { ContenidoMapa } from "@/lib/agent/mapa";
 import type { CapaProyecto } from "./PlannerMapa";
+import type { LatLng } from "@/lib/types";
 
 const PlannerMapa = dynamic(() => import("./PlannerMapa"), {
   ssr: false,
@@ -21,9 +22,22 @@ const PlannerMapa = dynamic(() => import("./PlannerMapa"), {
 
 const COLORES = ["#f52d87", "#27b5e2", "#9966f2", "#f59e0b", "#10b981", "#ef4444"];
 
-/** El mapa solo (sin encabezado): lo usa también el panel de Consulta. */
-export function LienzoMapaAgente({ contenido }: { contenido: ContenidoMapa }) {
+/** El mapa solo (sin encabezado): lo usa también el panel de Consulta.
+ * Con `universo` (censar_universo corrido): los radios toman el radio
+ * del censo cuando el mapa no trae uno, se rellenan al 15% y las AGEBs
+ * por NSE arrancan encendidas (el toggle sigue ahí para apagarlas). */
+export function LienzoMapaAgente({
+  contenido,
+  foco = null,
+  universo = null,
+}: {
+  contenido: ContenidoMapa;
+  /** Clic en el ranking del universo: zoom a este punto. */
+  foco?: LatLng | null;
+  universo?: { radio_m: number } | null;
+}) {
   const capas = useMemo<CapaProyecto[]>(() => {
+    const radioM = contenido.radio_m || universo?.radio_m || undefined;
     const grupos = new Map<string, ContenidoMapa["puntos"]>();
     for (const p of contenido.puntos) {
       const k = p.capa?.trim() || "Puntos";
@@ -33,7 +47,8 @@ export function LienzoMapaAgente({ contenido }: { contenido: ContenidoMapa }) {
       id: `capa-${i}`,
       nombre,
       color: COLORES[i % COLORES.length],
-      radioM: contenido.radio_m || undefined,
+      radioM,
+      ...(universo ? { radioRelleno: 0.15 } : {}),
       puntos: puntos.map((p) => ({
         lat: p.lat,
         lng: p.lng,
@@ -46,6 +61,7 @@ export function LienzoMapaAgente({ contenido }: { contenido: ContenidoMapa }) {
       salida.push({
         id: "zonas",
         nombre: "Zonas",
+        // (sin radio: las zonas son polígonos)
         color: COLORES[salida.length % COLORES.length],
         puntos: [],
         poligonos: contenido.poligonos.map((z) => {
@@ -68,9 +84,9 @@ export function LienzoMapaAgente({ contenido }: { contenido: ContenidoMapa }) {
       });
     }
     return salida;
-  }, [contenido]);
+  }, [contenido, universo]);
 
-  return <PlannerMapa capas={capas} foco={null} />;
+  return <PlannerMapa capas={capas} foco={foco} agebsInicial={universo !== null} />;
 }
 
 export default function MapaAgente({

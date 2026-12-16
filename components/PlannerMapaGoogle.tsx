@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import MapaGoogleEscena, { type EscenaGoogle } from "./MapaGoogleEscena";
 import { escaparHtml } from "@/lib/gmaps";
 import { useCapasPesadas, type ClaveCapa } from "@/lib/capas-mapa";
-import type { CapaProyecto } from "./PlannerMapaLeaflet";
+import type { CapaProyecto } from "./mapa-tipos";
 import type { LatLng } from "@/lib/types";
 
 const MAX_PUNTOS_CAPA = 1500;
@@ -35,13 +35,15 @@ const TOGGLES: { clave: ClaveCapa; etiqueta: string }[] = [
 export default function PlannerMapaGoogle({
   capas,
   foco,
+  agebsInicial = false,
 }: {
   capas: CapaProyecto[];
   foco: LatLng | null;
+  agebsInicial?: boolean;
 }) {
   const [verRadios, setVerRadios] = useState(true);
   const [activas, setActivas] = useState<Record<ClaveCapa, boolean>>({
-    agebs: false,
+    agebs: agebsInicial,
     localidades: false,
     pantallas: false,
   });
@@ -108,7 +110,7 @@ export default function PlannerMapaGoogle({
             color: c.color,
             opacidad: 0.55,
             weight: 1,
-            fillOpacity: 0.05,
+            fillOpacity: c.radioRelleno ?? 0.05,
           });
         }
         if (c.cuadrados) {

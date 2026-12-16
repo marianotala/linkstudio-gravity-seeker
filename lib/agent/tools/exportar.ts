@@ -10,6 +10,7 @@ import { construirLibroXlsxData } from "@/lib/exports";
 import type { Poi, Universos } from "@/lib/types";
 import { COSTO_CERO, definirHerramienta, ErrorHerramienta, SalidaBase } from "./contrato";
 import { UniversoSchema, type UniversoAgente } from "./censar-universo";
+import { imagenMapaEstaticoAgente } from "./mapa-estatico";
 
 const BUCKET = "agente-exports";
 const VIGENCIA_S = 60 * 60 * 24; // 24 h
@@ -194,6 +195,13 @@ export const exportar = definirHerramienta({
         .eq("id", ctx.userId)
         .maybeSingle();
       const p = perfil as { nombre: string | null; email: string } | null;
+      // mapa real del territorio: Static Maps server-side con los
+      // puntos y sus radios (null si falla — el PDF sale sin mapa)
+      const mapaDataUrl = await imagenMapaEstaticoAgente(
+        pois.map((q) => ({ lat: q.lat, lng: q.lng })),
+        datos.radio_m ?? null,
+        ctx.supabase
+      );
       cuerpo = await renderToBuffer(
         plan.documentoPlan({
           modo: "census",
@@ -208,7 +216,7 @@ export const exportar = definirHerramienta({
           criterio: datos.criterio_universo ?? null,
           fuentes: ["Google"],
           radioM: datos.radio_m ?? null,
-          mapaDataUrl: null,
+          mapaDataUrl,
           exclusiones: [],
         })
       );

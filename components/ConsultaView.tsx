@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import GravityMark, { GravityFirma } from "./GravityMark";
 import { LienzoMapaAgente } from "./MapaAgente";
+import UniversoConsulta from "./UniversoConsulta";
 import { Boton } from "./ui";
 import { ContenidoMapaSchema, type ContenidoMapa } from "@/lib/agent/mapa";
 import {
@@ -25,11 +26,12 @@ import {
 } from "@/lib/agent/tipos";
 import { parsearArchivo } from "@/lib/parse";
 import { createClient } from "@/lib/supabase/client";
-import type { PerfilUsuario } from "@/lib/types";
+import type { LatLng, PerfilUsuario } from "@/lib/types";
 
 type BloqueMapa = Extract<Bloque, { tipo: "mapa" }>;
 type BloqueArchivo = Extract<Bloque, { tipo: "archivo" }>;
 type BloqueEstimado = Extract<Bloque, { tipo: "estimado" }>;
+type BloqueUni = Extract<Bloque, { tipo: "universo" }>;
 
 /** Chips de ejemplo de la home. El último abre la carga de CSV. */
 const SUGERENCIAS = [
@@ -228,23 +230,34 @@ function PanelDerecho({
   mapa,
   mapas,
   archivos,
+  universo,
   planId,
   onElegirMapa,
 }: {
   mapa: BloqueMapa | null;
   mapas: BloqueMapa[];
   archivos: BloqueArchivo[];
+  /** Último censar_universo de la conversación: gráficas bajo el mapa. */
+  universo: BloqueUni | null;
   /** Plan ligado a la conversación: habilita "Abrir en Planes". */
   planId: string | null;
   onElegirMapa: (m: BloqueMapa) => void;
 }) {
   const [contenido, setContenido] = useState<ContenidoMapa | null>(null);
   const [fallo, setFallo] = useState(false);
+  /** Punto del ranking al que el mapa hace zoom. */
+  const [foco, setFoco] = useState<LatLng | null>(null);
   const mapaId = mapa?.mapa_id ?? null;
+  const radioUniverso = universo?.radio_m ?? null;
+  const paraMapa = useMemo(
+    () => (radioUniverso !== null ? { radio_m: radioUniverso } : null),
+    [radioUniverso]
+  );
 
   useEffect(() => {
     setContenido(null);
     setFallo(false);
+    setFoco(null);
     if (!mapaId) return;
     let vigente = true;
     void (async () => {
@@ -300,7 +313,7 @@ function PanelDerecho({
       </div>
       <div className="relative min-h-0 flex-1 bg-panel2">
         {contenido ? (
-          <LienzoMapaAgente contenido={contenido} />
+          <LienzoMapaAgente contenido={contenido} foco={foco} universo={paraMapa} />
         ) : (
           <div className="flex h-full items-center justify-center px-8 text-center text-[13px] text-texto-terciario">
             {!mapa
@@ -311,6 +324,11 @@ function PanelDerecho({
           </div>
         )}
       </div>
+      {universo && (
+        <div className="max-h-[48%] shrink-0 overflow-y-auto">
+          <UniversoConsulta bloque={universo} onFoco={setFoco} />
+        </div>
+      )}
       {archivos.length > 0 && (
         <div className="max-h-[32%] space-y-2 overflow-y-auto border-t border-linea p-3">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-texto-terciario">Archivos</div>
@@ -667,6 +685,11 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
     () => [...todos, ...enVivo].filter((b): b is BloqueArchivo => b.tipo === "archivo").reverse(),
     [todos, enVivo]
   );
+  // el último universo censado de la conversación (gráficas del panel)
+  const universo = useMemo(() => {
+    const us = [...todos, ...enVivo].filter((b): b is BloqueUni => b.tipo === "universo");
+    return us[us.length - 1] ?? null;
+  }, [todos, enVivo]);
   // el estimado solo se puede responder si es lo último que dijo el agente
   const ultimo = mensajes[mensajes.length - 1];
   const estimadoActivo =
@@ -930,6 +953,7 @@ export default function ConsultaView({ usuario }: { usuario: PerfilUsuario | nul
               mapa={mapaActivo}
               mapas={mapas}
               archivos={archivos}
+              universo={universo}
               planId={planIdConv}
               onElegirMapa={setMapaActivo}
             />

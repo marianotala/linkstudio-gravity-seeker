@@ -5,7 +5,7 @@
 // MAP ID (estilo en la nube: crema/gris claro, POIs de Google
 // ocultos); las capas pesadas se pintan con deck.gl y los puntos con
 // AdvancedMarkerElement. Si el script no carga (sin key, bloqueado,
-// timeout), cada vista cae al mapa Leaflet/OSM claro de respaldo.
+// timeout), cada vista muestra un aviso (no hay mapa de respaldo).
 //
 // KEY: NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY — key DE NAVEGADOR del
 // mismo proyecto de Google Cloud, restringida por dominio (referer
@@ -60,7 +60,7 @@ export function registrarUsoMapa(metodo: MetodoMapa, contexto: string) {
 
 /** Carga Google Maps una sola vez (maps + marker + streetView).
  * Resuelve true cuando las librerías están listas; false si no hay
- * key, la carga falla o pasa el timeout (→ respaldo Leaflet). */
+ * key, la carga falla o pasa el timeout (→ aviso de error). */
 export function cargarGoogleMaps(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
   if (!KEY_NAVEGADOR) return Promise.resolve(false);
@@ -100,7 +100,7 @@ export function cargarGoogleMaps(): Promise<boolean> {
 
 export type EstadoGmaps = "cargando" | "listo" | "fallo";
 
-/** Estado de carga para los selectores de mapa (Google → Leaflet). */
+/** Estado de carga para los selectores de mapa. */
 export function useGoogleMaps(): EstadoGmaps {
   const [estado, setEstado] = useState<EstadoGmaps>(
     KEY_NAVEGADOR ? "cargando" : "fallo"

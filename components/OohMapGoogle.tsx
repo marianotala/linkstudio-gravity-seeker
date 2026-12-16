@@ -2,8 +2,7 @@
 
 // Mapa del cruce OOH sobre Google Maps (estilo claro): pantallas con
 // color por tipo, PDVs en azul (huecos magenta SIN cobertura), líneas
-// pantalla→PDV con distancia en km y radios opcionales — mismo
-// comportamiento que OohMapLeaflet (el respaldo).
+// pantalla→PDV con distancia en km y radios opcionales.
 
 import { useMemo } from "react";
 import MapaGoogleEscena, { type EscenaGoogle } from "./MapaGoogleEscena";
@@ -11,7 +10,7 @@ import { escaparHtml } from "@/lib/gmaps";
 import { nubeDePantallas } from "@/lib/capas-mapa";
 import { etiquetaOrigen } from "@/lib/geo";
 import { colorTipoPantalla, etiquetaTipoPantalla } from "@/lib/ooh";
-import type { OohMapProps } from "./OohMapLeaflet";
+import type { OohMapProps } from "./mapa-tipos";
 import type { CrucePantalla } from "@/lib/types";
 
 const CIAN = "#27b5e2";

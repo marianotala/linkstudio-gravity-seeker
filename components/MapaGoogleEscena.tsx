@@ -13,8 +13,7 @@
 //   embebido). Los puntos borrados van en gris con tache.
 //
 // Los tres mapas de la app (consulta, proyecto y OOH) traducen sus
-// props a esta escena — la simbología vive en un solo lugar y el
-// respaldo Leaflet conserva sus componentes originales.
+// props a esta escena — la simbología vive en un solo lugar.
 // SOLO se importa con dynamic ssr:false (vía los selectores de mapa).
 
 import { useEffect, useRef, useState } from "react";

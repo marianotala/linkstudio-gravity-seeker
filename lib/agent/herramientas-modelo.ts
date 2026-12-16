@@ -26,7 +26,7 @@ import {
   type Fila,
 } from "./estado";
 import { ubicacionesDeEstructurados } from "./estructurados";
-import type { Bloque } from "./tipos";
+import type { Bloque, UniversoConsolidado } from "./tipos";
 import { envolverDatosExternos } from "./tools/datos-externos";
 import type { Estimacion } from "./tools/contrato";
 
@@ -755,10 +755,46 @@ function integrar(nombre: string, input: Obj, salidas: Obj[], c: CtxDespacho, cr
       cj.criterio_universo = sn(s.criterio) ?? undefined;
       cj.radio_m = nn(input.radio_m) ?? 3000;
       const individuales = Array.isArray(s.individuales) ? (s.individuales as Obj[]) : [];
-      const top = [...individuales]
-        .sort((a, b) => (nn(b.adultos18) ?? 0) - (nn(a.adultos18) ?? 0))
+      const ordenados = [...individuales].sort(
+        (a, b) => (nn(b.adultos18) ?? 0) - (nn(a.adultos18) ?? 0)
+      );
+      const top = ordenados
         .slice(0, 8)
         .map((x) => ({ nombre: x.nombre, adultos18: x.adultos18, poblacion: x.poblacion, nse_proxy: x.nse_proxy }));
+      // Bloque para el panel: el front pinta las tarjetas, el NSE, las
+      // edades y el ranking. Los ids de los individuales son el índice
+      // (String(i)) sobre las filas con coordenada — el mismo orden con
+      // el que planDe armó los puntos — y de ahí salen lat/lng para el
+      // clic-para-zoom SIN que pasen por el modelo.
+      const consolidado = (s.consolidado ?? null) as UniversoConsolidado | null;
+      const conCoords = cj.filas.filter(conCoordenada);
+      const bloques: Bloque[] = consolidado
+        ? [
+            {
+              tipo: "universo",
+              titulo: `Universo a ${((cj.radio_m ?? 3000) / 1000).toLocaleString("es-MX")} km`,
+              radio_m: cj.radio_m ?? 3000,
+              criterio: sn(s.criterio) ?? "",
+              advertencia: sn(s.advertencia),
+              consolidado,
+              individuales: ordenados.map((x) => {
+                const idx = Number(sn(x.id) ?? NaN);
+                const f = Number.isInteger(idx) ? conCoords[idx] : undefined;
+                return {
+                  id: sn(x.id) ?? "",
+                  nombre: sn(x.nombre) ?? "Punto",
+                  poblacion: nn(x.poblacion) ?? 0,
+                  adultos18: nn(x.adultos18) ?? 0,
+                  nse_proxy: nn(x.nse_proxy),
+                  lat: f?.lat ?? null,
+                  lng: f?.lng ?? null,
+                };
+              }),
+              suma_individuales_adultos18: nn(s.suma_individuales_adultos18),
+              traslape_pct: nn(s.traslape_pct),
+            },
+          ]
+        : [];
       // los nombres de punto pueden venir de terceros
       return ok(
         {
@@ -772,9 +808,16 @@ function integrar(nombre: string, input: Obj, salidas: Obj[], c: CtxDespacho, cr
           suma_individuales_adultos18: s.suma_individuales_adultos18 ?? null,
           traslape_pct: s.traslape_pct ?? null,
           puntos_con_mayor_universo: top,
+          ...(consolidado
+            ? {
+                nota:
+                  "El panel ya muestra las tarjetas, el NSE, las edades y el ranking completos: responde en 2-3 líneas con las cifras clave y señala que el detalle está en el panel.",
+              }
+            : {}),
         },
         nombre,
-        creditos
+        creditos,
+        bloques
       );
     }
     default:

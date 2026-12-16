@@ -22,7 +22,66 @@ export type Bloque =
       /** ISO: la URL firmada deja de servir en esta fecha. */
       expira: string;
     }
-  | { tipo: "chips"; opciones: string[] };
+  | { tipo: "chips"; opciones: string[] }
+  | ({ tipo: "universo" } & BloqueUniverso);
+
+/** Resultado de censar_universo para que el panel de Consulta lo
+ * renderice con los componentes del Planner (tarjetas, NSE, edades,
+ * ranking). La forma de `consolidado` es la misma que UniversoAgente
+ * (lib/agent/tools/censar-universo.ts), copiada aquí porque ese módulo
+ * es server-only y este archivo lo importa el front. */
+export interface BloqueUniverso {
+  titulo: string;
+  /** Radio de las geocercas censadas, en metros. */
+  radio_m: number;
+  /** Cómo se calculó ("991 AGEBs del Censo 2020…"). */
+  criterio: string;
+  advertencia: string | null;
+  consolidado: UniversoConsolidado | null;
+  /** Universo por punto, para el ranking (ordenado de mayor a menor). */
+  individuales: PuntoUniverso[];
+  suma_individuales_adultos18: number | null;
+  /** % de la suma simple que se pierde por traslape de geocercas. */
+  traslape_pct: number | null;
+}
+
+export interface UniversoConsolidado {
+  poblacion: number;
+  adultos18: number;
+  viviendas: number;
+  mujeres: number | null;
+  hombres: number | null;
+  poblacion_rural: number;
+  /** Índice socioeconómico 0-100 (proxy censal, NO es NSE AMAI). */
+  nse_proxy: number | null;
+  nse_distribucion: {
+    ab: number;
+    c_mas: number;
+    c: number;
+    c_menos: number;
+    d_mas: number;
+    de: number;
+  } | null;
+  edades: {
+    pct18a24: number;
+    pct25a59: number;
+    pct60a64: number;
+    pct65ymas: number;
+    pct60ymas: number;
+  } | null;
+  agebs: number;
+  localidades_rurales: number;
+}
+
+export interface PuntoUniverso {
+  id: string;
+  nombre: string;
+  poblacion: number;
+  adultos18: number;
+  nse_proxy: number | null;
+  lat: number | null;
+  lng: number | null;
+}
 
 /** Eventos que la ruta /api/agente transmite (NDJSON, uno por línea). */
 export type EventoAgente =
@@ -63,6 +122,12 @@ export function textoDeBloques(bloques: Bloque[]): string {
           return `[Se entregó el mapa "${b.titulo}" con ${b.puntos} puntos]`;
         case "archivo":
           return `[Se entregó el archivo ${b.formato} con ${b.puntos} puntos]`;
+        case "universo":
+          return `[Se mostró el universo en el panel: ${
+            b.consolidado
+              ? `${Math.round(b.consolidado.adultos18).toLocaleString("es-MX")} adultos 18+`
+              : "sin datos"
+          }, radio ${b.radio_m} m]`;
         default:
           return "";
       }

@@ -33,8 +33,7 @@ DV360.
 ## Stack
 
 Next.js 14 (App Router) · TypeScript · Tailwind · Google Maps JS con Map ID +
-deck.gl (respaldo react-leaflet con tiles
-CARTO) · Supabase (auth + Postgres con RLS) · Google Geocoding API
+deck.gl · Supabase (auth + Postgres con RLS) · Google Geocoding API
 y Places API (New), solo del lado servidor.
 
 ## Variables de entorno
@@ -42,7 +41,7 @@ y Places API (New), solo del lado servidor.
 | Variable | Dónde vive | Descripción |
 |---|---|---|
 | `GOOGLE_MAPS_KEY` | **Solo servidor** | API key de Google con Geocoding API, Places API (New) y Maps Static API habilitadas. El cliente nunca la recibe: todas las llamadas a Google pasan por `/app/api/*`. |
-| `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` | Cliente | Key de navegador del mismo proyecto de Google Cloud, restringida por dominio y limitada a Maps JavaScript API. Carga el mapa dinámico (Google Maps + deck.gl). Sin ella el mapa cae al respaldo Leaflet/OSM. |
+| `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` | Cliente | Key de navegador del mismo proyecto de Google Cloud, restringida por dominio y limitada a Maps JavaScript API. Carga el mapa dinámico (Google Maps + deck.gl). Sin ella el mapa muestra un aviso de error. |
 | `NEXT_PUBLIC_GOOGLE_MAP_ID` | Cliente + servidor | Map ID con el estilo de Seeker (claro, POIs de Google ocultos). Lo usan el mapa dinámico y los mapas de los PDFs. |
 | `NEXT_PUBLIC_SUPABASE_URL` | Cliente + servidor | URL del proyecto de Supabase. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Cliente + servidor | Anon key pública; el acceso a datos lo controla RLS. |
